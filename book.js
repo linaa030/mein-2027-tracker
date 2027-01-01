@@ -59,7 +59,7 @@ export async function makeBook({ entries, photos, full, onStep }) {
   };
   const heart = (x0, y0, w, none) => { const n = Math.max(...C.HEART.map((q) => q.x)) + 1, z = w / n; C.DAYS.forEach((k, i) => rect(x0 + C.HEART[i].x * z + z * 0.07, y0 + C.HEART[i].y * z + z * 0.07, z * 0.86, z * 0.86, z * 0.24, C.moodById[entries.get(k)?.mood]?.color || none)); };
   const moments = async (L, f, st) => {
-    for (const e of L) { await room(110); font(700, 28); text(C.fmtDay(e.date) + (f === 'recipe' && e.meal ? ': ' + e.meal.split('\n')[0].slice(0, 50) : ''), M, y, HOT); if (e[st] && st) { const w = g.measureText(C.fmtDay(e.date)).width; text('★', M + w + 14, y, '#e09a00'); } y += 44; if (e[f]) await para(e[f]); if (f === 'family' && e.familyBest) { await para('Schönster Moment', SOFT, 700, 26); await para(e.familyBest); } y += 30; }
+    for (const e of L) { await room(110); font(700, 28); text(C.fmtDay(e.date) + (f === 'recipe' && e.meal ? ': ' + e.meal.split('\n')[0].slice(0, 50) : ''), M, y, HOT); if (e[st] && st) { const w = g.measureText(C.fmtDay(e.date)).width; text('★', M + w + 14, y, '#e09a00'); } y += 44; if (e[f]) await para(e[f]); y += 30; }
   };
   const cols = async (title, vals, lab) => {
     await sub(title); await room(380); const cw = (W - 2 * M) / 12, max = Math.max(...vals.map((v) => v.reduce((a, p) => a + p.v, 0)), 0.001), b = y + 290;
@@ -82,7 +82,7 @@ export async function makeBook({ entries, photos, full, onStep }) {
   await nums([[s.head.days, 'Kopfschmerztage', base(s.head.n)], [s.head.level === null ? null : C.de(s.head.level), 'Ø Stärke (1–10)', base(s.head.levelN)], [s.head.dur === null ? null : C.dur(s.head.dur), 'Ø Dauer', base(s.head.durN)]]);
 
   await page('Mein Alltag');
-  await sub('Schlaf'); await nums([[s.sleep.dur === null ? null : C.dur(s.sleep.dur), 'Ø Schlafdauer', base(s.sleep.durN)], [s.sleep.q === null ? null : C.de(s.sleep.q), 'Ø Qualität (1–5)', base(s.sleep.qN)]]);
+  await sub('Schlaf'); await nums([[s.sleep.dur === null ? null : C.dur(s.sleep.dur), 'Ø Schlafdauer', base(s.sleep.durN)], [s.sleep.q === null ? null : C.de(s.sleep.q), 'Ø Qualität (1–10)', base(s.sleep.qN)]]);
   await sub('Trinken'); await nums([[s.water.avg === null ? null : C.liter(s.water.avg), 'Ø am Tag', base(s.water.n)], [s.water.sum === null ? null : C.liter(s.water.sum), 'gesamt', base(s.water.n)]]);
   await sub('Essen'); await nums(s.meal.how.map((h) => [s.meal.howN ? h.count + '×' : null, h.name, base(s.meal.howN)]));
   if (s.meal.top.length) await para(s.meal.top.slice(0, 10).map((t) => (t.count > 1 ? `${t.text} (${t.count}×)` : t.text)).join(', '), INK, 600, 30);

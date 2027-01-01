@@ -19,18 +19,17 @@ export const fmtShort = (k) => `${+k.slice(8)}.${monthOf(k)}.`;
 export const ageInDays = (k) => Math.round((Date.parse(localKey() + 'T00:00:00Z') - Date.parse(k + 'T00:00:00Z')) / 864e5);
 
 export const MOODS = [
-  { id: 'gluecklich', name: 'Glücklich', color: '#FFCB2E' },
-  { id: 'energie', name: 'Energiegeladen', color: '#FF8A1F' },
-  { id: 'entspannt', name: 'Entspannt', color: '#62CBF7' },
-  { id: 'okay', name: 'Okay', color: '#6CB944' },
-  { id: 'muede', name: 'Müde', color: '#FF94C2' },
-  { id: 'aengstlich', name: 'Ängstlich', color: '#A045C4', light: true },
-  { id: 'gestresst', name: 'Gestresst', color: '#2A6BE0', light: true },
-  { id: 'traurig', name: 'Traurig', color: '#98979C' },
+  { id: 'gluecklich', name: 'Glücklich', color: '#FFDB7A' },
+  { id: 'energie', name: 'Energiegeladen', color: '#FFB088' },
+  { id: 'entspannt', name: 'Entspannt', color: '#9BD9F2' },
+  { id: 'okay', name: 'Okay', color: '#A8D89A' },
+  { id: 'muede', name: 'Müde', color: '#F9AECB' },
+  { id: 'aengstlich', name: 'Ängstlich', color: '#C79AE6' },
+  { id: 'gestresst', name: 'Gestresst', color: '#7BA7F2' },
+  { id: 'traurig', name: 'Traurig', color: '#B3B4C0' },
 ];
 export const moodById = Object.fromEntries(MOODS.map((m) => [m.id, m]));
 export const MEALS = ['Selbst gekocht', 'Bestellt', 'Auswärts gegessen'];
-export const SLEEP = ['Sehr schlecht', 'Schlecht', 'Mittel', 'Gut', 'Sehr gut']; // Wert 1 bis 5
 export const PAINS = ['Migräne', 'Druck', 'Stechen', 'Spannung'];
 
 /* ---------- Einträge ---------- */
@@ -41,13 +40,13 @@ const num = (v, lo, hi) => (typeof v === 'number' && isFinite(v) && v >= lo && v
 /** Bringt jeden Eintrag (neu, geladen oder importiert) in eine gültige Form. Fehlendes bleibt null. */
 export function normalize(e, date) {
   const h = e?.head || {}, n = e?.nap || {}, w = e?.weather || {}, sl = e?.sleep || {};
-  // Frühere Fassung: „Oski Memories“ und „Jan & Me“ gehören jetzt zu Family.
+  // Frühere Fassungen: Schlafqualität ging von 1 bis 5 (q), Family hatte ein zweites Feld, „Oski Memories“ und „Jan & Me“ gehören jetzt zu Family.
   const old = typeof e?.family !== 'string';
   return {
     date,
     mood: moodById[e?.mood] ? e.mood : null,
     poop: int(e?.poop, 0, 10),
-    sleep: { h: int(sl.h, 0, 24), m: int(sl.m, 0, 59), q: int(sl.q, 1, 5) },
+    sleep: { h: int(sl.h, 0, 24), m: int(sl.m, 0, 59), q10: int(sl.q10, 1, 10) ?? (int(sl.q, 1, 5) ? sl.q * 2 : null) },
     water: int(e?.water, 0, 9999),
     head: {
       has: typeof h.has === 'boolean' ? h.has : null,
@@ -63,7 +62,7 @@ export function normalize(e, date) {
       lat: num(w.lat, -90, 90), lon: num(w.lon, -180, 180),
     },
     nap: { none: n.none === true, h: int(n.h, 0, 5), m: int(n.m, 0, 59) },
-    family: old ? [str(e?.oski), str(e?.jan)].filter(Boolean).join('\n') : e.family, familyBest: str(e?.familyBest),
+    family: (old ? [str(e?.oski), str(e?.jan)] : [e.family, str(e?.familyBest)]).filter(Boolean).join('\n'),
     familyStar: e?.familyStar === true || (old && (e?.oskiStar === true || e?.janStar === true)),
     updatedAt: num(e?.updatedAt, 0, 1e15) ?? 0,
   };
@@ -71,19 +70,19 @@ export function normalize(e, date) {
 /** Räumt vor dem Speichern auf: ausgeblendete Angaben werden nicht mitgespeichert. */
 export function tidy(d) {
   const e = normalize(structuredClone(d), d.date);
-  for (const f of ['selfcare', 'meal', 'recipe', 'family', 'familyBest']) e[f] = e[f].trim();
+  for (const f of ['selfcare', 'meal', 'recipe', 'family']) e[f] = e[f].trim();
   e.head.note = e.head.note.trim(); e.weather.desc = e.weather.desc.trim();
   if (e.head.has !== true) Object.assign(e.head, { level: null, h: null, m: null, types: [], note: '' });
   if (e.nap.none) e.nap.h = e.nap.m = null;
-  if (!e.family && !e.familyBest) e.familyStar = false;
+  if (!e.family) e.familyStar = false;
   return e;
 }
 export const filled = {
   mood: (e) => e.mood !== null, poop: (e) => e.poop !== null,
-  sleep: (e) => e.sleep.h !== null || e.sleep.m !== null || e.sleep.q !== null, water: (e) => e.water !== null,
+  sleep: (e) => e.sleep.h !== null || e.sleep.m !== null || e.sleep.q10 !== null, water: (e) => e.water !== null,
   head: (e) => e.head.has !== null, selfcare: (e) => !!e.selfcare, meal: (e) => !!(e.meal || e.mealHow || e.recipe),
   weather: (e) => e.weather.temp !== null || !!e.weather.desc,
-  nap: (e) => e.nap.none || e.nap.h !== null || e.nap.m !== null, family: (e) => !!(e.family || e.familyBest),
+  nap: (e) => e.nap.none || e.nap.h !== null || e.nap.m !== null, family: (e) => !!e.family,
 };
 export const isEmpty = (e) => !Object.values(filled).some((f) => f(e)) && !e.weather.tempManual && !e.weather.descManual;
 /** Selbst etwas eingetragen? Automatisches Wetter allein zählt nicht als erfasster Tag. */
@@ -123,7 +122,7 @@ export function stats(list) {
   const lev = pain.filter((e) => e.head.level !== null), pd = pain.filter((e) => minutes(e.head));
   const temps = L.filter((e) => e.weather.temp !== null), descs = L.filter((e) => e.weather.desc);
   const none = L.filter((e) => e.nap.none), slept = L.filter((e) => !e.nap.none && minutes(e.nap));
-  const lain = L.filter((e) => minutes(e.sleep)), rated = L.filter((e) => e.sleep.q !== null), water = has('water');
+  const lain = L.filter((e) => minutes(e.sleep)), rated = L.filter((e) => e.sleep.q10 !== null), water = has('water');
   const how = L.filter((e) => e.mealHow);
   const ext = (s) => temps.reduce((a, e) => (!a || s * e.weather.temp > s * a.weather.temp ? e : a), null);
   return {
@@ -135,7 +134,7 @@ export function stats(list) {
     meal: { n: meal.length, howN: how.length, how: MEALS.map((m) => ({ name: m, count: how.filter((e) => e.mealHow === m).length })), list: meal, top: tally(meal.map((e) => e.meal)) },
     weather: { n: temps.length, avg: avg(temps.map((e) => e.weather.temp)), min: ext(-1), max: ext(1), est: temps.filter((e) => e.weather.src === 'forecast' && !e.weather.tempManual).length, descN: descs.length, desc: tally(descs.map((e) => e.weather.desc)) },
     nap: { n: none.length + slept.length, slept: slept.length, avg: avg(slept.map((e) => minutes(e.nap))), none: none.length + slept.length ? none.length : null },
-    sleep: { n: has('sleep').length, durN: lain.length, dur: avg(lain.map((e) => minutes(e.sleep))), qN: rated.length, q: avg(rated.map((e) => e.sleep.q)), by: SLEEP.map((name, i) => ({ name, count: rated.filter((e) => e.sleep.q === i + 1).length })).reverse() },
+    sleep: { n: has('sleep').length, durN: lain.length, dur: avg(lain.map((e) => minutes(e.sleep))), qN: rated.length, q: avg(rated.map((e) => e.sleep.q10)) },
     water: { n: water.length, avg: avg(water.map((e) => e.water)), sum: water.length ? water.reduce((a, e) => a + e.water, 0) : null },
     recipes: L.filter((e) => e.recipe), family: has('family'),
   };

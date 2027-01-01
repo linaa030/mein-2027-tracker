@@ -16,7 +16,7 @@ const TRACKERS = [
 ];
 
 const entries = new Map(), photos = new Map(), urls = new Map();
-let settings = { id: 'app' }, draft = null, dirty = false, compare = false, wx = { busy: false, msg: '', bad: false }, tempText = '', addDate = null, addKind = 'family', shownDay = C.today(), tried = null;
+let settings = { id: 'app' }, draft = null, dirty = false, compare = false, wx = { busy: false, msg: '', bad: false }, tempText = '', addDate = null, addKind = 'family', recipeOpen = false, shownDay = C.today(), tried = null;
 
 /* ---------- kleine Helfer ---------- */
 let toastT;
@@ -57,7 +57,7 @@ function busy(text) { const d = $('#dlg'); d.oncancel = (e) => e.preventDefault(
 function openDay(date) {
   if (draft?.date === date) return;
   flush();
-  draft = structuredClone(entries.get(date) || C.normalize({}, date)); dirty = false; wx = { busy: false, msg: '', bad: false };
+  draft = structuredClone(entries.get(date) || C.normalize({}, date)); dirty = false; recipeOpen = false; wx = { busy: false, msg: '', bad: false };
   tempText = draft.weather.temp === null ? '' : String(draft.weather.temp).replace('.', ',');
 }
 /** Schreibt den Tag. Leere Tage werden nicht angelegt. */
@@ -85,22 +85,24 @@ document.addEventListener('visibilitychange', () => {
 
 /* ---------- Abschnitte ---------- */
 const stepper = (id, v, label, unit, typed, max) => `<div class="step" role="group" aria-label="${label}"><button data-step="${id}" data-d="-1" aria-label="${label} weniger">${icon('minus')}</button>${typed ? `<input id="n-${id}" data-num="${id}" data-max="${max}" inputmode="numeric" maxlength="${String(max).length}" value="${v ?? ''}" placeholder="–" aria-label="${label}">` : `<output id="n-${id}">${v ?? '–'}</output>`}<button data-step="${id}" data-d="1" aria-label="${label} mehr">${icon('plus')}</button>${unit ? `<span class="u">${unit}</span>` : ''}<button class="clr" data-clear="${id}" aria-label="${label} zurücksetzen" ${v === null ? 'hidden' : ''}>${icon('x')}</button></div>`;
+/** Stunden und Minuten als ein gemeinsamer Regler; beide Zahlen lassen sich auch eintippen. */
+const duration = (id, o, maxH) => `<div class="dh"><span>Dauer</span><button class="clr" data-cleardur="${id}" aria-label="Dauer zurücksetzen" ${o.h === null && o.m === null ? 'hidden' : ''}>${icon('x')}</button></div><div class="dur" role="group" aria-label="Dauer">${[['h', 'Stunden', 'Std.', maxH], ['m', 'Minuten', 'Min.', 59]].map(([k, l, u, mx]) => `<div><button data-step="${id}.${k}" data-d="-1" aria-label="${l} weniger">${icon('minus')}</button><label><input id="n-${id}.${k}" data-num="${id}.${k}" data-max="${mx}" inputmode="numeric" maxlength="2" value="${o[k] ?? ''}" placeholder="–" aria-label="${l}"><small>${u}</small></label><button data-step="${id}.${k}" data-d="1" aria-label="${l} mehr">${icon('plus')}</button></div>`).join('')}</div>`;
 const area = (f, v, ph) => `<textarea id="t-${f}" data-text="${f}" placeholder="${ph}" aria-label="${ph}" rows="3">${esc(v)}</textarea>`;
 const starBtn = (f, on) => `<button class="star" data-star="${f}" aria-pressed="${on}" aria-label="Lieblingsmoment">${icon('star')}</button>`;
 const opt = (attr, on, label, role = 'radio', pre = '') => `<button class="opt" role="${role}" aria-checked="${on}" ${attr}><i></i>${pre}<span>${label}</span></button>`;
 const SEC = {
   mood: (d) => `<div class="opts two moods ${d.mood ? 'has' : ''}" role="radiogroup" aria-label="Stimmung">${C.MOODS.map((m) => opt(`data-mood="${m.id}"`, d.mood === m.id, m.name, 'radio', heart(m.color))).join('')}</div>`,
   poop: (d) => stepper('poop', d.poop, 'Anzahl', '', false, 10),
-  sleep: (d) => `<label class="f first">Dauer</label>${stepper('sleep.h', d.sleep.h, 'Stunden', 'Std.', true, 24)}${stepper('sleep.m', d.sleep.m, 'Minuten', 'Min.', true, 59)}
-    <label class="f">Wie gut war dein Schlaf?</label><div class="opts two" role="radiogroup" aria-label="Schlafqualität">${C.SLEEP.map((q, i) => opt(`data-q="${i + 1}"`, d.sleep.q === i + 1, q)).reverse().join('')}</div>`,
+  sleep: (d) => `${duration('sleep', d.sleep, 24)}
+    <label class="f">Wie gut war dein Schlaf?</label><div class="ten" role="radiogroup" aria-label="Schlafqualität von 1 bis 10">${Array.from({ length: 10 }, (_, i) => `<button role="radio" aria-checked="${d.sleep.q10 === i + 1}" data-q="${i + 1}">${i + 1}</button>`).join('')}</div>`,
   water: (d) => stepper('water', d.water, 'Getrunken', 'ml', true, 9999),
   head: (d) => `<div class="opts two" role="radiogroup" aria-label="Kopfschmerzen">${opt('data-has="0"', d.head.has === false, 'Nein')}${opt('data-has="1"', d.head.has === true, 'Ja')}</div>` + (d.head.has ? `
     <label class="f">Stärke</label><div class="ten" role="radiogroup" aria-label="Stärke">${Array.from({ length: 10 }, (_, i) => `<button role="radio" aria-checked="${d.head.level === i + 1}" data-level="${i + 1}">${i + 1}</button>`).join('')}</div>
-    <label class="f">Dauer</label>${stepper('head.h', d.head.h, 'Stunden', 'Std.', true, 24)}${stepper('head.m', d.head.m, 'Minuten', 'Min.', true, 59)}
+    ${duration('head', d.head, 24)}
     <label class="f">Art</label><div class="opts two">${C.PAINS.map((p) => opt(`data-pain="${p}"`, d.head.types.includes(p), p, 'checkbox')).join('')}</div>
     <div style="height:12px"></div>${area('head.note', d.head.note, 'Notiz')}` : ''),
   selfcare: (d) => area('selfcare', d.selfcare, 'z. B. Yoga, Badewanne, Lesen'),
-  meal: (d) => `${area('meal', d.meal, 'Was hast du gegessen?')}<div class="opts" role="radiogroup" aria-label="Zubereitung" style="margin-top:10px">${C.MEALS.filter((m) => !d.mealHow || d.mealHow === m).map((m) => opt(`data-how="${m}"`, d.mealHow === m, m)).join('')}</div><label class="f" for="t-recipe">Rezept</label>${area('recipe', d.recipe, 'Zutaten, Schritte oder Link')}<label class="f">Fotos</label>${daypics(d.date, 'food')}`,
+  meal: (d) => `${area('meal', d.meal, 'Was hast du gegessen?')}<div class="opts" role="radiogroup" aria-label="Zubereitung" style="margin-top:10px">${C.MEALS.filter((m) => !d.mealHow || d.mealHow === m).map((m) => opt(`data-how="${m}"`, d.mealHow === m, m)).join('')}</div>${recipeOpen || d.recipe ? `<label class="f" for="t-recipe">Rezept</label>${area('recipe', d.recipe, 'Zutaten, Schritte oder Link')}` : ''}${foodPics(d.date)}<div class="adds">${recipeOpen || d.recipe ? '' : '<button class="link" data-act="recipe">Rezept hinzufügen</button>'}<button class="link" data-act="add" data-date="${d.date}" data-kind="food">Foto hinzufügen</button></div>`,
   weather: (d) => {
     const w = d.weather, est = w.src === 'forecast' && ((w.temp !== null && !w.tempManual) || (w.desc && !w.descManual)), arc = w.src === 'archive' && !(w.tempManual && w.descManual);
     return `<div class="temp"><label for="t-temp"><span class="grow" data-v="${esc(tempText || '–')}"><input id="t-temp" size="1" inputmode="decimal" autocomplete="off" placeholder="–" value="${esc(tempText)}" aria-label="Durchschnittstemperatur in Grad Celsius"></span><span>°C</span></label><button data-act="sign" aria-label="Vorzeichen wechseln">±</button></div>
@@ -109,8 +111,8 @@ const SEC = {
     <p class="msg ${wx.bad ? 'bad' : ''}" id="wmsg">${esc(wx.msg)}</p>
     <button class="link" data-act="weather" ${wx.busy ? 'disabled' : ''}>${icon(settings.wx ? 'refresh' : 'pin')}${wx.busy ? 'Wird abgerufen …' : settings.wx ? 'Wetter abrufen' : 'Wetter für meinen Standort'}</button>`;
   },
-  nap: (d) => `${d.nap.none ? '' : stepper('nap.h', d.nap.h, 'Stunden', 'Std.', true, 5) + stepper('nap.m', d.nap.m, 'Minuten', 'Min.', true, 59)}${opt('data-act="nonap"', d.nap.none, 'Kein Mittagsschlaf', 'checkbox')}`,
-  family: (d) => `${area('family', d.family, 'Was haben wir gemacht?')}<div style="height:10px"></div>${area('familyBest', d.familyBest, 'Schönster Moment')}<label class="f">Fotos</label>${daypics(d.date, 'family')}`,
+  nap: (d) => `${d.nap.none ? '' : duration('nap', d.nap, 5)}${opt('data-act="nonap"', d.nap.none, 'Kein Mittagsschlaf', 'checkbox')}`,
+  family: (d) => `${area('family', d.family, 'Das haben wir gemacht')}<label class="f">Fotos</label>${daypics(d.date, 'family')}`,
 };
 const starField = { family: 'familyStar' };
 const secInner = (t) => `<h2><b>${TRACKERS.indexOf(t) + 1}.</b> ${esc(t.name)}${starField[t.id] ? starBtn(t.id, draft[starField[t.id]]) : ''}</h2>${SEC[t.id](draft)}`;
@@ -119,6 +121,8 @@ function redraw(id) { const el = $('#s-' + id); if (el && draft) { el.innerHTML 
 const fit = (r = document) => $$('textarea', r).forEach((t) => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; });
 const picBtn = (p, cls = '') => `<button class="${cls}" data-photo="${p.id}" aria-label="Foto vom ${C.fmtDay(p.date)}"><img src="${thumb(p)}" alt="" loading="lazy">${p.star ? `<span class="s">${icon('star')}</span>` : ''}</button>`;
 const kindOf = (p) => (p.kind === 'food' ? 'food' : 'family');
+const foodPics = (d) => { const l = photoList((p) => p.date === d && kindOf(p) === 'food'); return l.length ? `<label class="f">Fotos</label><div class="pics">${l.map((p) => picBtn(p)).join('')}</div>` : ''; };
+const isFamily = (p) => kindOf(p) === 'family';
 const daypics = (d, kind) => `<div class="pics">${photoList((p) => p.date === d && kindOf(p) === kind).map((p) => picBtn(p)).join('')}<button class="add" data-act="add" data-date="${d}" data-kind="${kind}">${icon('camera')}Hinzufügen</button></div>`;
 const SAVE = '<div class="save"><button class="go" data-act="save"><span aria-hidden="true">❤️</span> Tagesdaten speichern</button></div>';
 
@@ -160,11 +164,10 @@ const card = (title, body) => `<div class="card"><section><h2>${title}</h2>${bod
 const none = (t = 'Noch nichts erfasst.') => `<p class="soft">${t}</p>`;
 const more = (items, n, label) => (items.length <= n ? `<ul class="l">${items.join('')}</ul>` : `<ul class="l">${items.slice(0, n).join('')}</ul><details><summary>${label} (${items.length - n})</summary><ul class="l">${items.slice(n).join('')}</ul></details>`);
 const dlink = (k) => `<button class="d" data-go="tag-${k}" aria-label="${C.fmtDay(k)} öffnen">${C.fmtShort(k)}</button>`;
-const famHtml = (e) => esc(e.family) + (e.familyBest ? `<em>Schönster Moment</em>${esc(e.familyBest)}` : '');
 /** Text mit antippbaren https-Links, alles andere bleibt reiner Text. */
 const linked = (t) => esc(t).replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
 const recipe = (e) => `<li>${dlink(e.date)}<details class="t"><summary>${esc(e.meal || 'Rezept')}</summary><div class="rz">${linked(e.recipe)}</div></details></li>`;
-const moment = (f) => (e) => `<li>${dlink(e.date)}<span class="t">${famHtml(e)}</span>${starBtn(`${f}:${e.date}`, e[starField[f]])}</li>`;
+const moment = (f) => (e) => `<li>${dlink(e.date)}<span class="t">${esc(e[f])}</span>${starBtn(`${f}:${e.date}`, e[starField[f]])}</li>`;
 const hbars = (a, tot) => `<div class="hb">${a.map((x) => `<div><span>${x.h || ''}${esc(x.name)}</span><span>${x.count}</span><i style="--w:${(x.count / tot) * 100}%;--c:${x.color || 'var(--btn)'}"></i></div>`).join('')}</div>`;
 const legend = (top) => { const c = Object.fromEntries(top.map((m) => [m.id, m.count])); return `<div class="leg">${C.MOODS.map((m) => `<div>${heart(m.color)}${m.name}<b>${c[m.id] || '–'}</b></div>`).join('')}</div>`; };
 /** Säulen; antippen zeigt den genauen Wert darunter. parts: [{v,color}] */
@@ -186,7 +189,7 @@ const deg = (v) => (v === null ? null : C.de(v) + ' °C');
 function numbers(s, p, pn) {
   const pv = (v, n) => (p ? `${pn}: ${v === null ? 'keine Angaben' : `${v} (${on(n)})`}` : '');
   return {
-    sleep: `<div class="nums">${num('Ø Schlafdauer', s.sleep.dur === null ? null : C.dur(s.sleep.dur), on(s.sleep.durN), p && pv(p.sleep.dur === null ? null : C.dur(p.sleep.dur), p.sleep.durN))}${num('Ø Qualität (1–5)', s.sleep.q === null ? null : C.de(s.sleep.q), on(s.sleep.qN), p && pv(p.sleep.q === null ? null : C.de(p.sleep.q), p.sleep.qN))}</div>${s.sleep.qN ? `<p class="msg">${s.sleep.by.filter((b) => b.count).map((b) => `${b.name} ${b.count}×`).join(', ')}</p>` : ''}`,
+    sleep: `<div class="nums">${num('Ø Schlafdauer', s.sleep.dur === null ? null : C.dur(s.sleep.dur), on(s.sleep.durN), p && pv(p.sleep.dur === null ? null : C.dur(p.sleep.dur), p.sleep.durN))}${num('Ø Qualität (1–10)', s.sleep.q === null ? null : C.de(s.sleep.q), on(s.sleep.qN), p && pv(p.sleep.q === null ? null : C.de(p.sleep.q), p.sleep.qN))}</div>`,
     water: `<div class="nums">${num('Ø am Tag', s.water.avg === null ? null : C.liter(s.water.avg), on(s.water.n), p && pv(p.water.avg === null ? null : C.liter(p.water.avg), p.water.n))}${num('Gesamt', s.water.sum === null ? null : C.liter(s.water.sum), on(s.water.n), p && pv(p.water.sum === null ? null : C.liter(p.water.sum), p.water.n))}</div>`,
     poop: `<div class="nums">${num('Stuhlgänge gesamt', s.poop.sum, on(s.poop.n), p && pv(p.poop.sum, p.poop.n))}</div>`,
     head: `<div class="nums">${num('Kopfschmerztage', s.head.days, on(s.head.n), p && pv(p.head.days, p.head.n))}${num('Ø Stärke (1–10)', s.head.level === null ? null : C.de(s.head.level), on(s.head.levelN), p && pv(p.head.level === null ? null : C.de(p.head.level), p.head.levelN))}${num('Ø Dauer', s.head.dur === null ? null : C.dur(s.head.dur), on(s.head.durN), p && pv(p.head.dur === null ? null : C.dur(p.head.dur), p.head.durN))}</div>${s.head.types.length ? `<p class="msg">${s.head.types.map((t) => `${esc(t.text)} ${t.count}×`).join(', ')}</p>` : ''}`,
@@ -198,7 +201,7 @@ function numbers(s, p, pn) {
 const careList = (s) => (s.care.items.length ? more(s.care.items.map((i) => `<li><span class="t">${esc(i.text)}</span>${i.count > 1 ? `<b>${i.count}×</b>` : ''}</li>`), 10, 'Weitere') + `<p class="msg">${on(s.care.n)}</p>` : none());
 const highlights = (list, f) => { const st = list.filter((e) => e[starField[f]]), rest = list.filter((e) => !e[starField[f]]); return !list.length ? none() : (st.length ? `<ul class="l">${st.map(moment(f)).join('')}</ul>` : none('Markiere deine Lieblingsmomente mit einem Stern.')) + (rest.length ? `<details ${st.length ? '' : 'open'}><summary>Alle anderen Einträge (${rest.length})</summary><ul class="l">${rest.map(moment(f)).join('')}</ul></details>` : '') + `<p class="msg">${on(list.length)}</p>`; };
 const mosaic = (list) => `<div class="mosaic">${list.map((p, i) => picBtn(p, list.length > 2 && i % 9 === 0 ? 'big' : '')).join('')}</div>`;
-const cell = (k, text) => { const m = C.moodById[entries.get(k)?.mood]; return `<button data-go="tag-${k}" ${k > C.today() ? 'disabled' : ''} class="${k === C.today() ? 'now' : ''}" style="${m ? `background:${m.color};color:${m.light ? '#fff' : '#36203f'}` : ''}" aria-label="${C.fmtDay(k)}: ${m ? m.name : 'keine Stimmung'}">${text}</button>`; };
+const cell = (k, text) => { const m = C.moodById[entries.get(k)?.mood]; return `<button data-go="tag-${k}" ${k > C.today() ? 'disabled' : ''} class="${k === C.today() ? 'now' : ''}" style="${m ? `background:${m.color};color:#36203f` : ''}" aria-label="${C.fmtDay(k)}: ${m ? m.name : 'keine Stimmung'}">${text}</button>`; };
 
 /** Tagessäulen mit einem Wert je Tag; Lücken bleiben leer. */
 const daily = (title, ks, ax, val, fmt, color) => columns(title, ks.map((k, i) => { const e = entries.get(k), v = e ? val(e) : null; return { ax: ax(i), tip: `${C.fmtDay(k)}: ${v === null ? 'nicht erfasst' : fmt(v)}`, parts: v ? [{ v, color }] : [] }; }), true);
@@ -206,7 +209,7 @@ const daily = (title, ks, ax, val, fmt, color) => columns(title, ks.map((k, i) =
 function month(m) {
   const list = monthEntries(m), s = C.stats(list), ks = C.DAYS.filter((k) => C.monthOf(k) === m), cmp = compare && m > 1;
   const N = numbers(s, cmp && C.stats(monthEntries(m - 1)), C.MONTHS[m - 2]), ax = (i) => ([1, 8, 15, 22, 29].includes(i + 1) ? i + 1 + '.' : '');
-  const pics = photoList((p) => C.monthOf(p.date) === m);
+  const pics = photoList((p) => isFamily(p) && C.monthOf(p.date) === m);
   const temps = ks.map((k, x) => ({ k, x, w: entries.get(k)?.weather })).filter((o) => o.w && o.w.temp !== null).map((o) => ({ x: o.x, v: o.w.temp, tip: `${C.fmtDay(o.k)}: ${deg(o.w.temp)}${o.w.src === 'forecast' && !o.w.tempManual ? ' (Schätzung)' : ''}` }));
   return `<header class="bar">${nav(m > 1 && 'monat-' + (m - 1), 'left', 'Vorheriger Monat')}<div><h1>${C.MONTHS[m - 1]}</h1><span class="soft">${s.n ? (s.n === 1 ? '1 erfasster Tag' : s.n + ' erfasste Tage') : '2027'}</span></div>${nav(m < 12 && 'monat-' + (m + 1), 'right', 'Nächster Monat')}</header>
   <div class="card"><section><h2>Stimmung</h2><div class="pix">${['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map((d) => `<span>${d}</span>`).join('')}${'<span></span>'.repeat((C.weekday(ks[0]) + 6) % 7)}${ks.map((k, i) => cell(k, i + 1)).join('')}</div>${legend(s.mood.top)}<p class="msg">${on(s.mood.n)}</p></section></div>
@@ -222,7 +225,7 @@ function month(m) {
   ${card('Fotocollage', pics.length ? mosaic(pics) : none('Noch keine Fotos.'))}`;
 }
 /** Markierte Fotos; ohne Markierung eine gleichmäßige Auswahl über das Jahr. */
-export function pickPhotos(max = 24) { const all = photoList(), st = all.filter((p) => p.star); if (st.length) return st; return all.length <= max ? all : Array.from({ length: max }, (_, i) => all[Math.floor((i * all.length) / max)]); }
+export function pickPhotos(max = 24) { const all = photoList(isFamily), st = all.filter((p) => p.star); if (st.length) return st; return all.length <= max ? all : Array.from({ length: max }, (_, i) => all[Math.floor((i * all.length) / max)]); }
 function year() {
   const s = C.stats(entries.values()), N = numbers(s), ms = C.MONTHS.map((n, i) => ({ n, s: C.stats(monthEntries(i + 1)) })), ini = C.MONTHS.map((n) => n[0]), pics = pickPhotos();
   return `<header class="hero" style="padding-bottom:26px"><h1>Mein 2027</h1>${yearHeart()}<p>${s.n ? `${s.n} von 365 Tagen festgehalten` : 'Dein Erinnerungsbuch füllt sich mit jedem Tag'}</p><button class="go" data-act="pdf">Als PDF sichern</button></header>
@@ -240,7 +243,7 @@ function year() {
   ${card('Oskars Mittagsschlaf', N.nap + (s.nap.slept ? columns('Ø Dauer je Monat in Minuten', ms.map((o, i) => ({ ax: ini[i], lab: o.s.nap.avg ? Math.round(o.s.nap.avg) : '', tip: `${o.n}: ${o.s.nap.avg ? `${C.dur(o.s.nap.avg)} (${on(o.s.nap.slept)})` : 'nicht erfasst'}`, parts: o.s.nap.avg ? [{ v: o.s.nap.avg, color: '#A56BC6' }] : [] }))) : ''))}`;
 }
 function collage() {
-  const all = photoList(), t = C.today();
+  const all = photoList(isFamily), t = C.today();
   return `<header class="bar" style="grid-template-columns:1fr auto;text-align:left"><div><h1>Fotocollage</h1><span class="soft">${all.length ? (all.length === 1 ? '1 Foto' : all.length + ' Fotos') : ''}</span></div><button data-act="add" data-date="${t}" aria-label="Foto für heute hinzufügen">${icon('plus')}</button></header>` +
   (all.length ? C.MONTHS.map((n, i) => { const l = all.filter((p) => C.monthOf(p.date) === i + 1); return l.length ? `<section class="blk"><h2>${n}</h2>${mosaic(l)}</section>` : ''; }).join('') : `<div class="card" style="padding:44px 24px;text-align:center"><p style="margin-bottom:18px">Hier wächst deine Collage. Fotos gehören immer zu einem Tag.</p><button class="go" data-act="add" data-date="${t}">Erstes Foto hinzufügen</button></div>`);
 }
@@ -279,8 +282,11 @@ const at = (p) => p.split('.').reduce((o, k) => o[k], draft);
 const put = (p, v) => { const a = p.split('.'), l = a.pop(); a.reduce((o, k) => o[k], draft)[l] = v; dirty = true; };
 const STEP = { water: 250 };
 const MAX = { poop: 10, water: 9999, 'sleep.h': 24, 'sleep.m': 59, 'head.h': 24, 'head.m': 59, 'nap.h': 5, 'nap.m': 59 };
-function showNum(id) { const v = at(id), n = $(`[id="n-${id}"]`); if (!n) return; if (n.tagName === 'INPUT') n.value = v ?? ''; else n.textContent = v ?? '–'; $(`[data-clear="${id}"]`).hidden = v === null; }
-function step(id, d) { const v = at(id), by = STEP[id] || 1; d *= by; put(id, v === null ? (d < 0 ? 0 : by) : Math.min(MAX[id], Math.max(0, v + d))); showNum(id); }
+function showNum(id) { const v = at(id), n = $(`[id="n-${id}"]`); if (!n) return; if (n.tagName === 'INPUT') n.value = v ?? ''; else n.textContent = v ?? '–'; const c = $(`[data-clear="${id}"]`); if (c) c.hidden = v === null; else { const g = id.split('.')[0], o = draft[g]; $(`[data-cleardur="${g}"]`).hidden = o.h === null && o.m === null; } }
+function step(id, d) { const v = at(id), by = STEP[id] || 1; d *= by;
+  // Minuten laufen über: 59 + 1 ergibt die nächste Stunde, 0 − 1 die vorige.
+  if (id.endsWith('.m') && v !== null && (v + d > 59 || v + d < 0)) { const hk = id.slice(0, -1) + 'h', h = (at(hk) ?? 0) + d; if (h < 0 || h > MAX[hk]) return; put(hk, h); put(id, d > 0 ? 0 : 59); showNum(hk); return showNum(id); }
+  put(id, v === null ? (d < 0 ? 0 : by) : Math.min(MAX[id], Math.max(0, v + d))); showNum(id); }
 let holdT, held = false;
 document.addEventListener('pointerdown', (ev) => {
   const b = ev.target.closest('[data-step]'); held = false; if (!b) return;
@@ -324,16 +330,18 @@ document.addEventListener('click', async (ev) => {
   if (draft) {
     if (d.step) { if (!held) step(d.step, +d.d); held = false; return; }
     if (d.clear) { put(d.clear, null); return showNum(d.clear); }
+    if (d.cleardur) { for (const k of ['h', 'm']) { put(`${d.cleardur}.${k}`, null); showNum(`${d.cleardur}.${k}`); } return; }
     if (d.star) { put(starField[d.star], !draft[starField[d.star]]); b.setAttribute('aria-pressed', draft[starField[d.star]]); return; }
     if (d.mood) { put('mood', draft.mood === d.mood ? null : d.mood); return redraw('mood'); }
     if (d.has) { const v = d.has === '1'; put('head.has', draft.head.has === v ? null : v); return redraw('head'); }
-    if (d.q) { put('sleep.q', draft.sleep.q === +d.q ? null : +d.q); return redraw('sleep'); }
+    if (d.q) { put('sleep.q10', draft.sleep.q10 === +d.q ? null : +d.q); return redraw('sleep'); }
     if (d.level) { put('head.level', draft.head.level === +d.level ? null : +d.level); return redraw('head'); }
     if (d.pain) { const t = draft.head.types; put('head.types', t.includes(d.pain) ? t.filter((x) => x !== d.pain) : [...t, d.pain]); return redraw('head'); }
     if (d.how) { put('mealHow', draft.mealHow === d.how ? null : d.how); return redraw('meal'); }
   }
   const act = {
     save: async () => { if (await save()) route(); },
+    recipe: () => { recipeOpen = true; redraw('meal'); $('#t-recipe').focus(); },
     nonap: () => { put('nap.none', !draft.nap.none); redraw('nap'); },
     sign: () => { const t = tempText.trim(), n = /^[-−–]/.test(t) ? t.slice(1) : '-' + t; $('#t-temp').value = n; setTemp(n); $('#t-temp').focus(); },
     weather: () => { settings.wx = true; saveSettings(); getWeather(true); },
@@ -418,7 +426,7 @@ async function addPhotos(files) {
   toast(full ? 'Kein Platz mehr für weitere Fotos' : bad ? `${bad} Bild konnte nicht gelesen werden` : ok === 1 ? 'Foto gespeichert' : `${ok} Fotos gespeichert`);
 }
 async function view(id) {
-  const scope = location.hash.startsWith('#monat-') ? (p) => C.monthOf(p.date) === +location.hash.slice(7) : draft ? (p) => p.date === draft.date : () => true;
+  const scope = location.hash.startsWith('#monat-') ? (p) => isFamily(p) && C.monthOf(p.date) === +location.hash.slice(7) : draft ? (p) => p.date === draft.date && kindOf(p) === kindOf(photos.get(id)) : isFamily;
   const d = $('#viewer'); let list = photoList(scope), i = list.findIndex((p) => p.id === id), url;
   const show = async () => {
     const p = list[i]; if (!p) return d.close();
