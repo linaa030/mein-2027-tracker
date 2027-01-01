@@ -26,6 +26,7 @@ main{display:block;max-width:760px;margin:auto;padding:calc(18px + env(safe-area
 .hero{background:var(--plum);color:#fff;margin:calc(-18px - env(safe-area-inset-top)) calc(50% - 50vw) 22px;padding:calc(18px + env(safe-area-inset-top)) 16px 30px;text-align:center;position:relative}
 .hero .gear{position:absolute;right:10px;top:calc(8px + env(safe-area-inset-top));width:48px;height:48px;display:grid;place-items:center;color:#fff}
 .hero h1{font-size:34px;padding:8px 44px 14px}.hero svg.year{width:min(74vw,310px);display:block;margin:auto;overflow:visible}
+.hero.full{min-height:100vh;min-height:100svh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding-bottom:calc(76px + env(safe-area-inset-bottom))}.hero.full svg.year{width:min(84vw,46vh,480px);width:min(84vw,46svh,480px);margin:0}.down{width:48px;height:48px;display:grid;place-items:center;color:#e6d5ee;margin-top:10px}.down .i{transform:rotate(-90deg)}#below{scroll-margin-top:calc(14px + env(safe-area-inset-top))}
 .hero p{margin:12px 0 16px;color:#e6d5ee}
 .year rect{fill:var(--plum2)}.year .now{stroke:#fff;stroke-width:.16}
 .go{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:54px;padding:12px 26px;border-radius:99px;background:var(--btn);color:#fff;font-weight:800;font-size:17px;text-decoration:none}

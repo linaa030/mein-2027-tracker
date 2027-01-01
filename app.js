@@ -141,7 +141,7 @@ function yearHeart() {
 function home() {
   const t = C.today(), e = entries.get(t), n = [...entries.values()].filter(C.byHand).length, mNow = C.monthOf(t);
   const old = n > 6 && (!settings.backup || Date.now() - settings.backup > 30 * 864e5);
-  return `<section class="hero"><a class="gear" href="#mehr" aria-label="Einstellungen">${icon('gear')}</a><h1>Mein 2027</h1>${yearHeart()}<p>${n ? `${n} von 365 Tagen festgehalten` : 'Jeder Tag färbt ein Feld'}</p><a class="go" href="#tag-${t}">Check-in für heute, ${C.fmtDay(t)}</a></section>
+  return `<section class="hero full"><a class="gear" href="#mehr" aria-label="Einstellungen">${icon('gear')}</a><h1>Mein 2027</h1>${yearHeart()}<p>${n ? `${n} von 365 Tagen festgehalten` : 'Jeder Tag färbt ein Feld'}</p><a class="go" href="#tag-${t}">Check-in für heute, ${C.fmtDay(t)}</a><button class="down" data-act="down" aria-label="Zu den Trackern">${icon('left')}</button></section><div id="below"></div>
   ${old ? `<a class="wide" style="margin:0 0 22px" href="#mehr">${icon('refresh')}Zeit für eine Sicherung${icon('right')}</a>` : ''}
   <section class="blk"><h2>Tracker</h2><div class="tiles">${TRACKERS.map((x) => `<a href="#tracker-${x.id}-${t}"><span class="dot">${icon(x.id)}</span>${esc(x.name)}${e && C.filled[x.id](e) ? `<span class="ok" role="img" aria-label="heute erfasst">${icon('check')}</span>` : ''}</a>`).join('')}</div></section>
   <section class="blk"><h2>Monate</h2><div class="months">${C.MONTHS.map((m, i) => { const c = monthEntries(i + 1).filter(C.byHand).length; return `<a href="#monat-${i + 1}" class="${i + 1 === mNow ? 'now' : ''}" aria-label="${m}, ${c} erfasste Tage">${m.length > 5 ? m.slice(0, 3) + '.' : m}<small>${c || '–'}</small></a>`; }).join('')}</div></section>
@@ -342,6 +342,7 @@ document.addEventListener('click', async (ev) => {
   }
   const act = {
     save: async () => { if (await save()) route(); },
+    down: () => $('#below').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }),
     recipe: () => { recipeOpen = true; redraw('meal'); $('#t-recipe').focus(); },
     nonap: () => { put('nap.none', !draft.nap.none); redraw('nap'); },
     sign: () => { const t = tempText.trim(), n = /^[-−–]/.test(t) ? t.slice(1) : '-' + t; $('#t-temp').value = n; setTemp(n); $('#t-temp').focus(); },
