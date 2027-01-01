@@ -8,11 +8,11 @@ const heart = (c) => `<svg class="h" viewBox="0 0 24 24" aria-hidden="true"><pat
 const PREVIEW = !!window.claude || window.top !== window.self;
 
 const TRACKERS = [
-  { id: 'mood', name: 'Mood Tracker', c: '#FFCB2E' }, { id: 'sleep', name: 'Sleep Tracker', c: '#9DB4F5' },
-  { id: 'poop', name: 'Poop Tracker', c: '#D9A577' }, { id: 'head', name: 'Headache Tracker', c: '#FF8A1F' },
-  { id: 'water', name: 'Hydration Tracker', c: '#62CBF7' }, { id: 'meal', name: 'Food Tracker', c: '#8CCB6A' },
-  { id: 'nap', name: 'Oskar Nap Tracker', c: '#C79BE0' }, { id: 'selfcare', name: 'Selfcare Tracker', c: '#FF94C2' },
-  { id: 'family', name: 'Family Tracker', c: '#FF7F8E' }, { id: 'weather', name: 'Weather Tracker', c: '#A9DDF5' },
+  { id: 'mood', name: 'Mood Tracker' }, { id: 'sleep', name: 'Sleep Tracker' },
+  { id: 'poop', name: 'Poop Tracker' }, { id: 'head', name: 'Headache Tracker' },
+  { id: 'water', name: 'Hydration Tracker' }, { id: 'meal', name: 'Food Tracker' },
+  { id: 'nap', name: 'Oskar Nap Tracker' }, { id: 'selfcare', name: 'Selfcare Tracker' },
+  { id: 'family', name: 'Family Tracker' }, { id: 'weather', name: 'Weather Tracker' },
 ];
 
 const entries = new Map(), photos = new Map(), urls = new Map();
@@ -101,8 +101,8 @@ const SEC = {
     ${duration('head', d.head, 24)}
     <label class="f">Art</label><div class="opts two">${C.PAINS.map((p) => opt(`data-pain="${p}"`, d.head.types.includes(p), p, 'checkbox')).join('')}</div>
     <div style="height:12px"></div>${area('head.note', d.head.note, 'Notiz')}` : ''),
-  selfcare: (d) => area('selfcare', d.selfcare, 'z. B. Yoga, Badewanne, Lesen'),
-  meal: (d) => `${area('meal', d.meal, 'Was hast du gegessen?')}<div class="opts" role="radiogroup" aria-label="Zubereitung" style="margin-top:10px">${C.MEALS.filter((m) => !d.mealHow || d.mealHow === m).map((m) => opt(`data-how="${m}"`, d.mealHow === m, m)).join('')}</div>${recipeOpen || d.recipe ? `<label class="f" for="t-recipe">Rezept</label>${area('recipe', d.recipe, 'Zutaten, Schritte oder Link')}` : ''}${foodPics(d.date)}<div class="adds">${recipeOpen || d.recipe ? '' : '<button class="link" data-act="recipe">Rezept hinzufügen</button>'}<button class="link" data-act="add" data-date="${d.date}" data-kind="food">Foto hinzufügen</button></div>`,
+  selfcare: (d) => `${area('selfcare', d.selfcare, 'z. B. Yoga, Badewanne, Lesen')}${plainPics(d.date, 'selfcare')}<div class="adds"><button class="link" data-act="add" data-date="${d.date}" data-kind="selfcare">Foto hinzufügen</button></div>`,
+  meal: (d) => `${area('meal', d.meal, 'Was hast du gegessen?')}<div class="opts" role="radiogroup" aria-label="Zubereitung" style="margin-top:10px">${C.MEALS.filter((m) => !d.mealHow || d.mealHow === m).map((m) => opt(`data-how="${m}"`, d.mealHow === m, m)).join('')}</div>${recipeOpen || d.recipe ? `<label class="f" for="t-recipe">Rezept</label>${area('recipe', d.recipe, 'Zutaten, Schritte oder Link')}` : ''}${plainPics(d.date, 'food')}<div class="adds">${recipeOpen || d.recipe ? '' : '<button class="link" data-act="recipe">Rezept hinzufügen</button>'}<button class="link" data-act="add" data-date="${d.date}" data-kind="food">Foto hinzufügen</button></div>`,
   weather: (d) => {
     const w = d.weather, est = w.src === 'forecast' && ((w.temp !== null && !w.tempManual) || (w.desc && !w.descManual)), arc = w.src === 'archive' && !(w.tempManual && w.descManual);
     return `<div class="temp"><label for="t-temp"><span class="grow" data-v="${esc(tempText || '–')}"><input id="t-temp" size="1" inputmode="decimal" autocomplete="off" placeholder="–" value="${esc(tempText)}" aria-label="Durchschnittstemperatur in Grad Celsius"></span><span>°C</span></label><button data-act="sign" aria-label="Vorzeichen wechseln">±</button></div>
@@ -120,8 +120,9 @@ const section = (t) => `<section id="s-${t.id}">${secInner(t)}</section>`;
 function redraw(id) { const el = $('#s-' + id); if (el && draft) { el.innerHTML = secInner(TRACKERS.find((t) => t.id === id)); fit(el); } }
 const fit = (r = document) => $$('textarea', r).forEach((t) => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; });
 const picBtn = (p, cls = '') => `<button class="${cls}" data-photo="${p.id}" aria-label="Foto vom ${C.fmtDay(p.date)}"><img src="${thumb(p)}" alt="" loading="lazy">${p.star ? `<span class="s">${icon('star')}</span>` : ''}</button>`;
-const kindOf = (p) => (p.kind === 'food' ? 'food' : 'family');
-const foodPics = (d) => { const l = photoList((p) => p.date === d && kindOf(p) === 'food'); return l.length ? `<label class="f">Fotos</label><div class="pics">${l.map((p) => picBtn(p)).join('')}</div>` : ''; };
+const kindOf = (p) => (['food', 'selfcare'].includes(p.kind) ? p.kind : 'family');
+const SECTION_OF = { food: 'meal', selfcare: 'selfcare', family: 'family' };
+const plainPics = (d, kind) => { const l = photoList((p) => p.date === d && kindOf(p) === kind); return l.length ? `<label class="f">Fotos</label><div class="pics">${l.map((p) => picBtn(p)).join('')}</div>` : ''; };
 const isFamily = (p) => kindOf(p) === 'family';
 const daypics = (d, kind) => `<div class="pics">${photoList((p) => p.date === d && kindOf(p) === kind).map((p) => picBtn(p)).join('')}<button class="add" data-act="add" data-date="${d}" data-kind="${kind}">${icon('camera')}Hinzufügen</button></div>`;
 const SAVE = '<div class="save"><button class="go" data-act="save"><span aria-hidden="true">❤️</span> Tagesdaten speichern</button></div>';
@@ -142,7 +143,7 @@ function home() {
   const old = n > 6 && (!settings.backup || Date.now() - settings.backup > 30 * 864e5);
   return `<section class="hero"><a class="gear" href="#mehr" aria-label="Einstellungen">${icon('gear')}</a><h1>Mein 2027</h1>${yearHeart()}<p>${n ? `${n} von 365 Tagen festgehalten` : 'Jeder Tag färbt ein Feld'}</p><a class="go" href="#tag-${t}">Check-in für heute, ${C.fmtDay(t)}</a></section>
   ${old ? `<a class="wide" style="margin:0 0 22px" href="#mehr">${icon('refresh')}Zeit für eine Sicherung${icon('right')}</a>` : ''}
-  <section class="blk"><h2>Tracker</h2><div class="tiles">${TRACKERS.map((x) => `<a href="#tracker-${x.id}-${t}"><span class="dot" style="--c:${x.c}">${icon(x.id)}</span>${esc(x.name)}${e && C.filled[x.id](e) ? `<span class="ok" role="img" aria-label="heute erfasst">${icon('check')}</span>` : ''}</a>`).join('')}</div></section>
+  <section class="blk"><h2>Tracker</h2><div class="tiles">${TRACKERS.map((x) => `<a href="#tracker-${x.id}-${t}"><span class="dot">${icon(x.id)}</span>${esc(x.name)}${e && C.filled[x.id](e) ? `<span class="ok" role="img" aria-label="heute erfasst">${icon('check')}</span>` : ''}</a>`).join('')}</div></section>
   <section class="blk"><h2>Monate</h2><div class="months">${C.MONTHS.map((m, i) => { const c = monthEntries(i + 1).filter(C.byHand).length; return `<a href="#monat-${i + 1}" class="${i + 1 === mNow ? 'now' : ''}" aria-label="${m}, ${c} erfasste Tage">${m.length > 5 ? m.slice(0, 3) + '.' : m}<small>${c || '–'}</small></a>`; }).join('')}</div></section>
   <section class="blk"><h2>Rückblick</h2><a class="wide" href="#jahr">${icon('year')}Jahresübersicht 2027${icon('right')}</a><a class="wide" href="#collage">${icon('photo')}Fotocollage${icon('right')}</a></section>`;
 }
@@ -422,7 +423,7 @@ async function addPhotos(files) {
       photos.set(p.id, p); ok++;
     } catch { bad++; } finally { URL.revokeObjectURL(u); }
   }
-  if (draft?.date === date) redraw(kind === 'food' ? 'meal' : 'family'); else if (location.hash === '#collage') route();
+  if (draft?.date === date) redraw(SECTION_OF[kind]); else if (location.hash === '#collage') route();
   toast(full ? 'Kein Platz mehr für weitere Fotos' : bad ? `${bad} Bild konnte nicht gelesen werden` : ok === 1 ? 'Foto gespeichert' : `${ok} Fotos gespeichert`);
 }
 async function view(id) {
@@ -442,7 +443,7 @@ async function view(id) {
     const buf = await S.fullPhoto(p.id).catch(() => null);
     if (buf && list[i] === p && d.open) { URL.revokeObjectURL(url); url = URL.createObjectURL(new Blob([buf], { type: 'image/jpeg' })); $('img', d).src = url; }
   };
-  d.onclose = () => { URL.revokeObjectURL(url); const y = scrollY; if (draft) { redraw('meal'); redraw('family'); } else route(); scrollTo(0, y); };
+  d.onclose = () => { URL.revokeObjectURL(url); const y = scrollY; if (draft) Object.values(SECTION_OF).forEach(redraw); else route(); scrollTo(0, y); };
   d.showModal(); show();
 }
 

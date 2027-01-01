@@ -19,14 +19,14 @@ export const fmtShort = (k) => `${+k.slice(8)}.${monthOf(k)}.`;
 export const ageInDays = (k) => Math.round((Date.parse(localKey() + 'T00:00:00Z') - Date.parse(k + 'T00:00:00Z')) / 864e5);
 
 export const MOODS = [
-  { id: 'gluecklich', name: 'Glücklich', color: '#FFDB7A' },
-  { id: 'energie', name: 'Energiegeladen', color: '#FFB088' },
-  { id: 'entspannt', name: 'Entspannt', color: '#9BD9F2' },
-  { id: 'okay', name: 'Okay', color: '#A8D89A' },
-  { id: 'muede', name: 'Müde', color: '#F9AECB' },
-  { id: 'aengstlich', name: 'Ängstlich', color: '#C79AE6' },
-  { id: 'gestresst', name: 'Gestresst', color: '#7BA7F2' },
-  { id: 'traurig', name: 'Traurig', color: '#B3B4C0' },
+  { id: 'gluecklich', name: 'Glücklich', color: '#F5EFA5' },
+  { id: 'energie', name: 'Energiegeladen', color: '#F4D2A5' },
+  { id: 'entspannt', name: 'Entspannt', color: '#A5DDF4' },
+  { id: 'okay', name: 'Okay', color: '#D8F5A5' },
+  { id: 'muede', name: 'Müde', color: '#F4A4E9' },
+  { id: 'aengstlich', name: 'Ängstlich', color: '#D0A5F4' },
+  { id: 'gestresst', name: 'Gestresst', color: '#F4A6A4' },
+  { id: 'traurig', name: 'Traurig', color: '#A4B6F4' },
 ];
 export const moodById = Object.fromEntries(MOODS.map((m) => [m.id, m]));
 export const MEALS = ['Selbst gekocht', 'Bestellt', 'Auswärts gegessen'];
