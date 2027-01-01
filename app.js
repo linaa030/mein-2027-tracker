@@ -87,7 +87,7 @@ document.addEventListener('visibilitychange', () => {
 const stepper = (id, v, label, unit, typed, max) => `<div class="step" role="group" aria-label="${label}"><button data-step="${id}" data-d="-1" aria-label="${label} weniger">${icon('minus')}</button>${typed ? `<input id="n-${id}" data-num="${id}" data-max="${max}" inputmode="numeric" maxlength="${String(max).length}" value="${v ?? ''}" placeholder="–" aria-label="${label}">` : `<output id="n-${id}">${v ?? '–'}</output>`}<button data-step="${id}" data-d="1" aria-label="${label} mehr">${icon('plus')}</button>${unit ? `<span class="u">${unit}</span>` : ''}<button class="clr" data-clear="${id}" aria-label="${label} zurücksetzen" ${v === null ? 'hidden' : ''}>${icon('x')}</button></div>`;
 /** Stunden und Minuten als ein gemeinsamer Regler; beide Zahlen lassen sich auch eintippen. */
 const duration = (id, o, maxH) => `<div class="dh"><span>Dauer</span><button class="clr" data-cleardur="${id}" aria-label="Dauer zurücksetzen" ${o.h === null && o.m === null ? 'hidden' : ''}>${icon('x')}</button></div><div class="dur" role="group" aria-label="Dauer">${[['h', 'Stunden', 'Std.', maxH], ['m', 'Minuten', 'Min.', 59]].map(([k, l, u, mx]) => `<div><button data-step="${id}.${k}" data-d="-1" aria-label="${l} weniger">${icon('minus')}</button><label><input id="n-${id}.${k}" data-num="${id}.${k}" data-max="${mx}" inputmode="numeric" maxlength="2" value="${o[k] ?? ''}" placeholder="–" aria-label="${l}"><small>${u}</small></label><button data-step="${id}.${k}" data-d="1" aria-label="${l} mehr">${icon('plus')}</button></div>`).join('')}</div>`;
-const area = (f, v, ph) => `<textarea id="t-${f}" data-text="${f}" placeholder="${ph}" aria-label="${ph}" rows="3">${esc(v)}</textarea>`;
+const area = (f, v, label) => `<textarea id="t-${f}" data-text="${f}" aria-label="${label}" rows="3">${esc(v)}</textarea>`;
 const starBtn = (f, on) => `<button class="star" data-star="${f}" aria-pressed="${on}" aria-label="Lieblingsmoment">${icon('star')}</button>`;
 const opt = (attr, on, label, role = 'radio', pre = '') => `<button class="opt" role="${role}" aria-checked="${on}" ${attr}><i></i>${pre}<span>${label}</span></button>`;
 const SEC = {
@@ -100,19 +100,19 @@ const SEC = {
     <label class="f">Stärke</label><div class="ten" role="radiogroup" aria-label="Stärke">${Array.from({ length: 10 }, (_, i) => `<button role="radio" aria-checked="${d.head.level === i + 1}" data-level="${i + 1}">${i + 1}</button>`).join('')}</div>
     ${duration('head', d.head, 24)}
     <label class="f">Art</label><div class="opts two">${C.PAINS.map((p) => opt(`data-pain="${p}"`, d.head.types.includes(p), p, 'checkbox')).join('')}</div>
-    <div style="height:12px"></div>${area('head.note', d.head.note, 'Notiz')}` : ''),
-  selfcare: (d) => `${area('selfcare', d.selfcare, 'z. B. Yoga, Badewanne, Lesen')}${plainPics(d.date, 'selfcare')}<div class="adds"><button class="link" data-act="add" data-date="${d.date}" data-kind="selfcare">Foto hinzufügen</button></div>`,
+    <label class="f" for="t-head.note">Notiz</label>${area('head.note', d.head.note, 'Notiz')}` : ''),
+  selfcare: (d) => `${area('selfcare', d.selfcare, 'Selfcare')}${plainPics(d.date, 'selfcare')}${addPhoto(d.date, 'selfcare')}`,
   meal: (d) => `${area('meal', d.meal, 'Was hast du gegessen?')}<div class="opts" role="radiogroup" aria-label="Zubereitung" style="margin-top:10px">${C.MEALS.filter((m) => !d.mealHow || d.mealHow === m).map((m) => opt(`data-how="${m}"`, d.mealHow === m, m)).join('')}</div>${recipeOpen || d.recipe ? `<label class="f" for="t-recipe">Rezept</label>${area('recipe', d.recipe, 'Zutaten, Schritte oder Link')}` : ''}${plainPics(d.date, 'food')}<div class="adds">${recipeOpen || d.recipe ? '' : '<button class="link" data-act="recipe">Rezept hinzufügen</button>'}<button class="link" data-act="add" data-date="${d.date}" data-kind="food">Foto hinzufügen</button></div>`,
   weather: (d) => {
     const w = d.weather, est = w.src === 'forecast' && ((w.temp !== null && !w.tempManual) || (w.desc && !w.descManual)), arc = w.src === 'archive' && !(w.tempManual && w.descManual);
     return `<div class="temp"><label for="t-temp"><span class="grow" data-v="${esc(tempText || '–')}"><input id="t-temp" size="1" inputmode="decimal" autocomplete="off" placeholder="–" value="${esc(tempText)}" aria-label="Durchschnittstemperatur in Grad Celsius"></span><span>°C</span></label><button data-act="sign" aria-label="Vorzeichen wechseln">±</button></div>
-    <input class="txt" id="t-desc" autocomplete="off" placeholder="Wetterbeschreibung" aria-label="Wetterbeschreibung" value="${esc(w.desc)}">
+    <label class="f" for="t-desc">Beschreibung</label><input class="txt" id="t-desc" autocomplete="off" aria-label="Wetterbeschreibung" value="${esc(w.desc)}">
     <p class="msg" id="wsrc">${est ? '<span class="tag">Schätzung aus der Vorhersage</span>' : arc ? 'Wetterdaten: Open-Meteo' : ''}</p>
     <p class="msg ${wx.bad ? 'bad' : ''}" id="wmsg">${esc(wx.msg)}</p>
     <button class="link" data-act="weather" ${wx.busy ? 'disabled' : ''}>${icon(settings.wx ? 'refresh' : 'pin')}${wx.busy ? 'Wird abgerufen …' : settings.wx ? 'Wetter abrufen' : 'Wetter für meinen Standort'}</button>`;
   },
   nap: (d) => `${d.nap.none ? '' : duration('nap', d.nap, 5)}${opt('data-act="nonap"', d.nap.none, 'Kein Mittagsschlaf', 'checkbox')}`,
-  family: (d) => `${area('family', d.family, 'Das haben wir gemacht')}<label class="f">Fotos</label>${daypics(d.date, 'family')}`,
+  family: (d) => `<label class="f first" for="t-family">Das haben wir gemacht</label>${area('family', d.family, 'Das haben wir gemacht')}${plainPics(d.date, 'family')}${addPhoto(d.date, 'family')}`,
 };
 const starField = { family: 'familyStar' };
 const secInner = (t) => `<h2><b>${TRACKERS.indexOf(t) + 1}.</b> ${esc(t.name)}${starField[t.id] ? starBtn(t.id, draft[starField[t.id]]) : ''}</h2>${SEC[t.id](draft)}`;
@@ -124,8 +124,8 @@ const kindOf = (p) => (['food', 'selfcare'].includes(p.kind) ? p.kind : 'family'
 const SECTION_OF = { food: 'meal', selfcare: 'selfcare', family: 'family' };
 const plainPics = (d, kind) => { const l = photoList((p) => p.date === d && kindOf(p) === kind); return l.length ? `<label class="f">Fotos</label><div class="pics">${l.map((p) => picBtn(p)).join('')}</div>` : ''; };
 const isFamily = (p) => kindOf(p) === 'family';
-const daypics = (d, kind) => `<div class="pics">${photoList((p) => p.date === d && kindOf(p) === kind).map((p) => picBtn(p)).join('')}<button class="add" data-act="add" data-date="${d}" data-kind="${kind}">${icon('camera')}Hinzufügen</button></div>`;
-const SAVE = '<div class="save"><button class="go" data-act="save"><span aria-hidden="true">❤️</span> Tagesdaten speichern</button></div>';
+const addPhoto = (d, kind) => `<div class="adds"><button class="link" data-act="add" data-date="${d}" data-kind="${kind}">Foto hinzufügen</button></div>`;
+const SAVE = '<div class="save"><button class="go" data-act="save">Tagesdaten speichern</button></div>';
 
 const nav = (href, dir, label) => (href ? `<a href="#${href}" aria-label="${label}">${icon(dir)}</a>` : `<span class="no">${icon(dir)}</span>`);
 function dayBar(title, date, prefix) {
