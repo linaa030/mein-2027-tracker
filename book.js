@@ -90,10 +90,10 @@ export async function makeBook({ entries, photos, full, onStep }) {
   await nums([[s.weather.avg === null ? null : dg(s.weather.avg), 'Ø Temperatur', base(s.weather.n)], [s.weather.min && dg(s.weather.min.weather.temp), 'Kältester Tag', s.weather.min ? `${C.fmtShort(s.weather.min.date)}, ${base(s.weather.n)}` : ''], [s.weather.max && dg(s.weather.max.weather.temp), 'Wärmster Tag', s.weather.max ? `${C.fmtShort(s.weather.max.date)}, ${base(s.weather.n)}` : '']]);
   if (s.weather.desc.length) await para(s.weather.desc.slice(0, 6).map((d) => `${d.text} ${d.count}×`).join(', ') + ` (${base(s.weather.descN)})`, SOFT, 600, 28);
   if (s.weather.est) await para(`${s.weather.est} Temperaturen sind Schätzungen aus der Vorhersage.`, SOFT, 600, 28);
-  await sub('Oskars Mittagsschlaf'); await nums([[s.nap.avg === null ? null : C.dur(s.nap.avg), 'Ø an Schlaftagen', base(s.nap.slept)], [s.nap.none, 'Tage ohne Schlaf', base(s.nap.n)]]);
-  await sub('Stuhlgänge'); await nums([[s.poop.sum, 'gesamt', base(s.poop.n)]]);
-  if (s.care.items.length) { await page('Selfcare-Highlights'); for (const i of s.care.items.slice(0, 60)) await para(i.count > 1 ? `${i.text}  ${i.count}×` : i.text); y += 10; await para(base(s.care.n), SOFT, 600, 26); }
-  if (s.family.length) { await page('Unsere Family-Momente'); await moments(s.family, 'family', 'familyStar'); }
+  await sub('Oskar Nap'); await nums([[s.nap.avg === null ? null : C.dur(s.nap.avg), 'Ø an Schlaftagen', base(s.nap.slept)], [s.nap.none, 'Tage ohne Schlaf', base(s.nap.n)]]);
+  await sub('Kacki'); await nums([[s.poop.sum, 'gesamt', base(s.poop.n)]]);
+  if (s.care.items.length) { await page('Me Time'); for (const i of s.care.items.slice(0, 60)) await para(i.count > 1 ? `${i.text}  ${i.count}×` : i.text); y += 10; await para(base(s.care.n), SOFT, 600, 26); }
+  if (s.family.length) { await page('Family Time'); await moments(s.family, 'family', 'familyStar'); }
   if (s.recipes.length) { await page('Meine Rezepte'); await moments(s.recipes, 'recipe', ''); }
 
   const slots = [[[M, 210, W - 2 * M, 760], [M, 990, 500, 600], [M + 520, 990, 500, 600]], [[M, 210, 500, 620], [M + 520, 210, 500, 620], [M, 850, W - 2 * M, 740]]];
