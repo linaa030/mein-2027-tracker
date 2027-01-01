@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Mein 2027 Tracker</title>
+<meta name="claude:search" content="Persönliches Tagebuch und Tracker für das Jahr 2027 auf Deutsch. Täglicher Check-in mit Stimmung, Mahlzeit, Wetter, Schlaf und Fotos, dazu Monatsübersichten, Jahresrückblick und Collage. Buntes Herz aus 365 Feldern auf pflaumenfarbenem Grund. Habit tracker, mood tracker, year in pixels, journal.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Mein 2027">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#3b1f4a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="note" hidden></div>
+<main id="view" tabindex="-1"><p class="boot">Mein 2027 Tracker wird geöffnet …</p></main>
+<nav id="nav" aria-label="Hauptmenü"></nav>
+<div id="toast" role="status" aria-live="polite"></div>
+<dialog id="dlg"></dialog>
+<dialog id="viewer"></dialog>
+<input type="file" id="pick" accept="image/*" multiple hidden>
+<input type="file" id="restore" accept=".zip,application/zip" hidden>
+<script type="module" src="app.js"></script>
+</body>
+</html>

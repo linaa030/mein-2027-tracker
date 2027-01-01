@@ -1,0 +1,471 @@
+import * as C from './core.js';
+import * as S from './store.js';
+import { icon } from './icons.js';
+
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const heart = (c) => `<svg class="h" viewBox="0 0 24 24" aria-hidden="true"><path fill="${c}" d="M12 21.2C5.6 16.4 2 13 2 8.6 2 5.4 4.5 3 7.5 3 9.3 3 11 3.9 12 5.3 13 3.9 14.7 3 16.5 3 19.5 3 22 5.4 22 8.6c0 4.4-3.6 7.8-10 12.6z"/></svg>`;
+const PREVIEW = !!window.claude || window.top !== window.self;
+
+const TRACKERS = [
+  { id: 'mood', name: 'Mood Tracker', c: '#FFCB2E', ic: 'mood' }, { id: 'poop', name: 'Poop Tracker', c: '#D9A577', ic: 'poop' },
+  { id: 'oski', name: 'Oski Memories', c: '#62CBF7', ic: 'oski' }, { id: 'head', name: 'Headache Tracker', c: '#FF8A1F', ic: 'head' },
+  { id: 'selfcare', name: 'Selfcare', c: '#FF94C2', ic: 'selfcare' }, { id: 'meal', name: 'Hauptmahlzeit', c: '#8CCB6A', ic: 'meal' },
+  { id: 'weather', name: 'Wetter', c: '#A9DDF5', ic: 'weather' }, { id: 'nap', name: 'Oskis Mittagsschlaf', c: '#C79BE0', ic: 'nap' },
+  { id: 'jan', name: 'Jan & Me', c: '#FF7F8E', ic: 'jan' },
+];
+
+const entries = new Map(), photos = new Map(), urls = new Map();
+let settings = { id: 'app' }, draft = null, dirty = false, compare = false, wx = { busy: false, msg: '', bad: false }, tempText = '', addDate = null, shownDay = C.today(), tried = null;
+
+/* ---------- kleine Helfer ---------- */
+let toastT;
+function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('on'), 2600); }
+function ask(title, text, yes, no = 'Abbrechen') {
+  return new Promise((ok) => {
+    const d = $('#dlg');
+    d.innerHTML = `<h2>${esc(title)}</h2><p>${esc(text)}</p><div class="row">${no ? `<button class="go alt" value="0">${esc(no)}</button>` : ''}<button class="go" value="1">${esc(yes)}</button></div>`;
+    const end = (r) => { d.close(); ok(r); };
+    d.oncancel = (e) => { e.preventDefault(); end(false); };
+    $$('button', d).forEach((b) => { b.onclick = () => end(b.value === '1'); });
+    if (!d.open) d.showModal();
+  });
+}
+const thumb = (p) => { if (!urls.has(p.id)) urls.set(p.id, URL.createObjectURL(new Blob([p.thumb], { type: 'image/jpeg' }))); return urls.get(p.id); };
+const photoList = (f = () => true) => [...photos.values()].filter(f).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.added - b.added));
+const monthEntries = (m) => [...entries.values()].filter((e) => C.monthOf(e.date) === m);
+const saveSettings = () => S.putSettings(settings).catch(() => toast('Einstellung konnte nicht gespeichert werden'));
+async function share(blob, name) {
+  const file = new File([blob], name, { type: blob.type });
+  if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); return true; } catch (e) { if (e.name === 'AbortError') return false; } }
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: name });
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); return true;
+}
+/** Teilen braucht auf dem iPhone einen frischen Tipp, darum erst fertigstellen, dann fragen. */
+async function handOver(blob, name, text) {
+  return new Promise((ok) => {
+    const d = $('#dlg');
+    d.innerHTML = `<h2>Fertig</h2><p>${esc(text)}</p><div class="row"><button class="go alt" id="dno">Schließen</button><button class="go" id="dyes">Datei sichern</button></div>`;
+    const end = (r) => { d.close(); ok(r); };
+    d.oncancel = (e) => { e.preventDefault(); end(false); };
+    $('#dno').onclick = () => end(false); $('#dyes').onclick = async () => end(await share(blob, name)); if (!d.open) d.showModal();
+  });
+}
+function busy(text) { const d = $('#dlg'); d.oncancel = (e) => e.preventDefault(); if (!d.open) d.showModal(); d.innerHTML = `<h2>Einen Moment …</h2><p id="bt">${esc(text)}</p>`; }
+
+/* ---------- Tag laden und speichern ---------- */
+function openDay(date) {
+  if (draft?.date === date) return;
+  flush();
+  draft = structuredClone(entries.get(date) || C.normalize({}, date)); dirty = false; wx = { busy: false, msg: '', bad: false };
+  tempText = draft.weather.temp === null ? '' : String(draft.weather.temp).replace('.', ',');
+}
+/** Schreibt den Tag. Leere Tage werden nicht angelegt. */
+async function save(silent) {
+  if (!draft) return true;
+  const e = C.tidy(draft), had = entries.has(e.date), before = entries.get(e.date);
+  e.updatedAt = Date.now(); dirty = false;
+  try {
+    if (C.isEmpty(e)) { entries.delete(e.date); if (had) await S.delEntry(e.date); if (!silent) toast(had ? 'Eintrag ist jetzt leer' : 'Noch nichts eingetragen'); }
+    else { entries.set(e.date, e); await S.putEntry(e); if (!silent) toast('Tagesdaten gespeichert'); }
+    return true;
+  } catch {
+    if (before) entries.set(e.date, before); else entries.delete(e.date);
+    if (draft?.date === e.date) dirty = true;
+    await ask('Nicht gespeichert', 'Auf dem Gerät konnte nicht gespeichert werden. Vielleicht ist der Speicher voll.', 'OK', null); return false;
+  }
+}
+const flush = () => { if (dirty) save(true); };
+addEventListener('pagehide', flush);
+setInterval(flush, 1000); // sichert laufend mit, falls iOS die App plötzlich beendet
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return flush();
+  if (shownDay !== C.today()) { shownDay = C.today(); route(); }
+});
+
+/* ---------- Abschnitte ---------- */
+const stepper = (id, v, label, unit, typed, max) => `<div class="step" role="group" aria-label="${label}"><button data-step="${id}" data-d="-1" aria-label="${label} weniger">${icon('minus')}</button>${typed ? `<input id="n-${id}" data-num="${id}" data-max="${max}" inputmode="numeric" maxlength="2" value="${v ?? ''}" placeholder="–" aria-label="${label}">` : `<output id="n-${id}">${v ?? '–'}</output>`}<button data-step="${id}" data-d="1" aria-label="${label} mehr">${icon('plus')}</button>${unit ? `<span class="u">${unit}</span>` : ''}<button class="clr" data-clear="${id}" aria-label="${label} zurücksetzen" ${v === null ? 'hidden' : ''}>${icon('x')}</button></div>`;
+const area = (f, v, ph) => `<textarea id="t-${f}" data-text="${f}" placeholder="${ph}" aria-label="${ph}" rows="3">${esc(v)}</textarea>`;
+const starBtn = (f, on) => `<button class="star" data-star="${f}" aria-pressed="${on}" aria-label="Lieblingsmoment">${icon('star')}</button>`;
+const opt = (attr, on, label, role = 'radio', pre = '') => `<button class="opt" role="${role}" aria-checked="${on}" ${attr}><i></i>${pre}<span>${label}</span></button>`;
+const SEC = {
+  mood: (d) => `<div class="opts two moods ${d.mood ? 'has' : ''}" role="radiogroup" aria-label="Stimmung">${C.MOODS.map((m) => opt(`data-mood="${m.id}"`, d.mood === m.id, m.name, 'radio', heart(m.color))).join('')}</div>`,
+  poop: (d) => stepper('poop', d.poop, 'Anzahl', '', false, 10),
+  oski: (d) => area('oski', d.oski, 'Was war heute schön mit Oski?'),
+  head: (d) => `<div class="opts two" role="radiogroup" aria-label="Kopfschmerzen">${opt('data-has="0"', d.head.has === false, 'Nein')}${opt('data-has="1"', d.head.has === true, 'Ja')}</div>` + (d.head.has ? `
+    <label class="f">Stärke</label><div class="ten" role="radiogroup" aria-label="Stärke">${Array.from({ length: 10 }, (_, i) => `<button role="radio" aria-checked="${d.head.level === i + 1}" data-level="${i + 1}">${i + 1}</button>`).join('')}</div>
+    <label class="f">Dauer</label>${stepper('head.h', d.head.h, 'Stunden', 'Std.', true, 24)}${stepper('head.m', d.head.m, 'Minuten', 'Min.', true, 59)}
+    <label class="f">Art</label><div class="opts two">${C.PAINS.map((p) => opt(`data-pain="${p}"`, d.head.types.includes(p), p, 'checkbox')).join('')}</div>
+    <div style="height:12px"></div>${area('head.note', d.head.note, 'Notiz')}` : ''),
+  selfcare: (d) => area('selfcare', d.selfcare, 'z. B. Yoga, Badewanne, Lesen'),
+  meal: (d) => `${area('meal', d.meal, 'Was hast du gegessen?')}<div class="opts" role="radiogroup" aria-label="Zubereitung" style="margin-top:10px">${C.MEALS.filter((m) => !d.mealHow || d.mealHow === m).map((m) => opt(`data-how="${m}"`, d.mealHow === m, m)).join('')}</div>`,
+  weather: (d) => {
+    const w = d.weather, est = w.src === 'forecast' && ((w.temp !== null && !w.tempManual) || (w.desc && !w.descManual)), arc = w.src === 'archive' && !(w.tempManual && w.descManual);
+    return `<div class="temp"><label for="t-temp"><span class="grow" data-v="${esc(tempText || '–')}"><input id="t-temp" size="1" inputmode="decimal" autocomplete="off" placeholder="–" value="${esc(tempText)}" aria-label="Durchschnittstemperatur in Grad Celsius"></span><span>°C</span></label><button data-act="sign" aria-label="Vorzeichen wechseln">±</button></div>
+    <input class="txt" id="t-desc" autocomplete="off" placeholder="Wetterbeschreibung" aria-label="Wetterbeschreibung" value="${esc(w.desc)}">
+    <p class="msg" id="wsrc">${est ? '<span class="tag">Schätzung aus der Vorhersage</span>' : arc ? 'Wetterdaten: Open-Meteo' : ''}</p>
+    <p class="msg ${wx.bad ? 'bad' : ''}" id="wmsg">${esc(wx.msg)}</p>
+    <button class="link" data-act="weather" ${wx.busy ? 'disabled' : ''}>${icon(settings.wx ? 'refresh' : 'pin')}${wx.busy ? 'Wird abgerufen …' : settings.wx ? 'Wetter abrufen' : 'Wetter für meinen Standort'}</button>`;
+  },
+  nap: (d) => `${d.nap.none ? '' : stepper('nap.h', d.nap.h, 'Stunden', 'Std.', true, 5) + stepper('nap.m', d.nap.m, 'Minuten', 'Min.', true, 59)}${opt('data-act="nonap"', d.nap.none, 'Kein Mittagsschlaf', 'checkbox')}`,
+  jan: (d) => area('jan', d.jan, 'Unser Moment heute'),
+};
+const starField = { oski: 'oskiStar', jan: 'janStar' };
+const secInner = (t) => `<h2><b>${TRACKERS.indexOf(t) + 1}.</b> ${esc(t.name)}${starField[t.id] ? starBtn(t.id, draft[starField[t.id]]) : ''}</h2>${SEC[t.id](draft)}`;
+const section = (t) => `<section id="s-${t.id}">${secInner(t)}</section>`;
+function redraw(id) { const el = $('#s-' + id); if (el && draft) { el.innerHTML = secInner(TRACKERS.find((t) => t.id === id)); fit(el); } }
+const fit = (r = document) => $$('textarea', r).forEach((t) => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; });
+const picBtn = (p, cls = '') => `<button class="${cls}" data-photo="${p.id}" aria-label="Foto vom ${C.fmtDay(p.date)}"><img src="${thumb(p)}" alt="" loading="lazy">${p.star ? `<span class="s">${icon('star')}</span>` : ''}</button>`;
+const daypics = (d) => `<section id="s-photos"><h2>Fotos</h2><div class="pics">${photoList((p) => p.date === d).map((p) => picBtn(p)).join('')}<button class="add" data-act="add" data-date="${d}">${icon('camera')}Hinzufügen</button></div></section>`;
+const SAVE = '<div class="save"><button class="go" data-act="save"><span aria-hidden="true">❤️</span> Tagesdaten speichern</button></div>';
+
+const nav = (href, dir, label) => (href ? `<a href="#${href}" aria-label="${label}">${icon(dir)}</a>` : `<span class="no">${icon(dir)}</span>`);
+function dayBar(title, date, prefix) {
+  const t = C.today(), pv = C.shift(date, -1), nx = C.shift(date, 1);
+  return `<header class="bar">${nav(pv && prefix + pv, 'left', 'Vorheriger Tag')}<div><h1>${esc(title)}</h1><label>${C.WEEKDAYS[C.weekday(date)]}, ${C.fmtDay(date)}<input type="date" id="jump" data-prefix="${prefix}" min="${C.DAYS[0]}" max="${t}" value="${date}" aria-label="Tag wählen"></label></div>${nav(nx && nx <= t && prefix + nx, 'right', 'Nächster Tag')}</header>`;
+}
+
+/* ---------- Seiten ---------- */
+function yearHeart() {
+  const t = C.today(), W = Math.max(...C.HEART.map((c) => c.x)) + 1, H = Math.max(...C.HEART.map((c) => c.y)) + 1;
+  return `<svg class="year" viewBox="0 0 ${W} ${H}" role="img" aria-label="Herz aus 365 Tagen in deinen Stimmungsfarben">${C.DAYS.map((k, i) => { const c = C.HEART[i], m = C.moodById[entries.get(k)?.mood]; return `<rect x="${c.x + 0.08}" y="${c.y + 0.08}" width=".84" height=".84" rx=".24"${m ? ` style="fill:${m.color}"` : ''}${k === t ? ' class="now"' : ''}/>`; }).join('')}</svg>`;
+}
+function home() {
+  const t = C.today(), e = entries.get(t), n = [...entries.values()].filter(C.byHand).length, mNow = C.monthOf(t);
+  const old = n > 6 && (!settings.backup || Date.now() - settings.backup > 30 * 864e5);
+  return `<section class="hero"><a class="gear" href="#mehr" aria-label="Einstellungen">${icon('gear')}</a><h1>Mein 2027 Tracker</h1>${yearHeart()}<p>${n ? `${n} von 365 Tagen festgehalten` : 'Jeder Tag färbt ein Feld'}</p><a class="go" href="#tag-${t}">Check-in für heute, ${C.fmtDay(t)}</a></section>
+  ${old ? `<a class="wide" style="margin:0 0 22px" href="#mehr">${icon('refresh')}Zeit für eine Sicherung${icon('right')}</a>` : ''}
+  <section class="blk"><h2>Tracker</h2><div class="tiles">${TRACKERS.map((x) => `<a href="#tracker-${x.id}-${t}"><span class="dot" style="--c:${x.c}">${icon(x.ic)}</span>${esc(x.name).replace('Hauptmahlzeit', 'Haupt&shy;mahlzeit')}${e && C.filled[x.id](e) ? `<span class="ok" role="img" aria-label="heute erfasst">${icon('check')}</span>` : ''}</a>`).join('')}</div></section>
+  <section class="blk"><h2>Monate</h2><div class="months">${C.MONTHS.map((m, i) => { const c = monthEntries(i + 1).filter(C.byHand).length; return `<a href="#monat-${i + 1}" class="${i + 1 === mNow ? 'now' : ''}" aria-label="${m}, ${c} erfasste Tage">${m.length > 5 ? m.slice(0, 3) + '.' : m}<small>${c || '–'}</small></a>`; }).join('')}</div></section>
+  <section class="blk"><h2>Rückblick</h2><a class="wide" href="#jahr">${icon('year')}Jahresübersicht 2027${icon('right')}</a><a class="wide" href="#collage">${icon('photo')}Fotocollage${icon('right')}</a></section>`;
+}
+function checkin(date) {
+  openDay(date);
+  return dayBar('Check-in', date, 'tag-') + `<div class="card">${TRACKERS.map(section).join('')}${daypics(date)}</div>${SAVE}`;
+}
+function tracker(id, date) {
+  openDay(date);
+  const i = TRACKERS.findIndex((t) => t.id === id), t = TRACKERS[i], p = TRACKERS[(i + 8) % 9], n = TRACKERS[(i + 1) % 9];
+  return dayBar(C.fmtDay(date) === C.fmtDay(C.today()) ? 'Heute' : 'Rückschau', date, `tracker-${id}-`) + `<div class="card">${section(t)}${id === 'oski' || id === 'jan' ? daypics(date) : ''}</div>${SAVE}
+  <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><a class="link" href="#tracker-${p.id}-${date}">${icon('left')}${esc(p.name)}</a><a class="link" style="text-align:right" href="#tracker-${n.id}-${date}">${esc(n.name)}${icon('right')}</a></div>`;
+}
+
+/* Bausteine der Übersichten */
+const on = (n) => `aus ${C.days(n)}`;
+const num = (label, v, basis, prev) => `<div><b>${v ?? '–'}</b><span>${label}</span><small>${basis}</small>${prev ? `<small class="v">${prev}</small>` : ''}</div>`;
+const card = (title, body) => `<div class="card"><section><h2>${title}</h2>${body}</section></div>`;
+const none = (t = 'Noch nichts erfasst.') => `<p class="soft">${t}</p>`;
+const more = (items, n, label) => (items.length <= n ? `<ul class="l">${items.join('')}</ul>` : `<ul class="l">${items.slice(0, n).join('')}</ul><details><summary>${label} (${items.length - n})</summary><ul class="l">${items.slice(n).join('')}</ul></details>`);
+const dlink = (k) => `<button class="d" data-go="tag-${k}" aria-label="${C.fmtDay(k)} öffnen">${C.fmtShort(k)}</button>`;
+const moment = (f) => (e) => `<li>${dlink(e.date)}<span class="t">${esc(e[f])}</span>${starBtn(`${f}:${e.date}`, e[starField[f]])}</li>`;
+const hbars = (a, tot) => `<div class="hb">${a.map((x) => `<div><span>${x.h || ''}${esc(x.name)}</span><span>${x.count}</span><i style="--w:${(x.count / tot) * 100}%;--c:${x.color || 'var(--btn)'}"></i></div>`).join('')}</div>`;
+const legend = (top) => { const c = Object.fromEntries(top.map((m) => [m.id, m.count])); return `<div class="leg">${C.MOODS.map((m) => `<div>${heart(m.color)}${m.name}<b>${c[m.id] || '–'}</b></div>`).join('')}</div>`; };
+/** Säulen; antippen zeigt den genauen Wert darunter. parts: [{v,color}] */
+function columns(title, items, thin) {
+  const max = Math.max(...items.map((i) => i.parts.reduce((a, p) => a + p.v, 0)), 0.001);
+  return `<div class="ch"><h3>${title}</h3><div class="cols ${thin ? 'thin' : ''}">${items.map((i) => `<button data-tip="${esc(i.tip)}" aria-label="${esc(i.tip)}">${!thin && i.lab ? `<span>${i.lab}</span>` : ''}${i.parts.map((p) => `<i style="height:${(p.v / max) * 118}px;--c:${p.color}"></i>`).join('<u style="height:2px;flex:none"></u>')}</button>`).join('')}</div><div class="ax" aria-hidden="true">${items.map((i) => `<span>${i.ax}</span>`).join('')}</div><p class="read" aria-live="polite">Antippen zeigt den Wert.</p></div>`;
+}
+/** Linie mit Lücken, wo nichts erfasst ist. pts: [{x,v,tip}] */
+function line(title, pts, count, ax) {
+  if (!pts.length) return '';
+  const W = 660, H = 190, L = 44, R = 12, T = 14, B = 30; let lo = Math.floor(Math.min(...pts.map((p) => p.v)) - 1), hi = Math.ceil(Math.max(...pts.map((p) => p.v)) + 1);
+  const X = (i) => L + (i / (count - 1)) * (W - L - R), Y = (v) => T + ((hi - v) / (hi - lo)) * (H - T - B);
+  let d = '', last = null; for (const p of pts) { d += `${last !== null && p.x === last + 1 ? 'L' : 'M'}${X(p.x).toFixed(1)} ${Y(p.v).toFixed(1)}`; last = p.x; }
+  const g = lo < -2 && hi > 2 ? [hi, 0, lo] : [hi, lo];
+  return `<div class="ch"><h3>${title}</h3><div class="lw">${g.map((v) => `<span style="top:${(Y(v) / H) * 100}%">${C.de(v, 0)}°</span>`).join('')}<svg class="line" data-line='${esc(JSON.stringify(pts.map((p) => [X(p.x), p.tip])))}' viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(title + ': ' + pts.map((p) => p.tip).join('; '))}">${g.map((v) => `<path d="M${L} ${Y(v)}H${W - R}" stroke="var(--line)" vector-effect="non-scaling-stroke"/>`).join('')}<path d="${d}" fill="none" stroke="var(--hot)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>${pts.map((p) => `<path d="M${X(p.x)} ${Y(p.v)}h0" stroke="var(--hot)" stroke-width="8" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`).join('')}</svg></div><div class="ax" aria-hidden="true" style="justify-content:space-between;padding-left:6%">${ax.map((a) => `<span style="flex:none">${a}</span>`).join('')}</div><p class="read" aria-live="polite">Antippen zeigt den Wert.</p></div>`;
+}
+const deg = (v) => (v === null ? null : C.de(v) + ' °C');
+/** Statistikblöcke für Monat und Jahr. p = Vergleichszeitraum */
+function numbers(s, p, pn) {
+  const pv = (v, n) => (p ? `${pn}: ${v === null ? 'keine Angaben' : `${v} (${on(n)})`}` : '');
+  return {
+    poop: `<div class="nums">${num('Stuhlgänge gesamt', s.poop.sum, on(s.poop.n), p && pv(p.poop.sum, p.poop.n))}</div>`,
+    head: `<div class="nums">${num('Kopfschmerztage', s.head.days, on(s.head.n), p && pv(p.head.days, p.head.n))}${num('Ø Stärke (1–10)', s.head.level === null ? null : C.de(s.head.level), on(s.head.levelN), p && pv(p.head.level === null ? null : C.de(p.head.level), p.head.levelN))}${num('Ø Dauer', s.head.dur === null ? null : C.dur(s.head.dur), on(s.head.durN), p && pv(p.head.dur === null ? null : C.dur(p.head.dur), p.head.durN))}</div>${s.head.types.length ? `<p class="msg">${s.head.types.map((t) => `${esc(t.text)} ${t.count}×`).join(', ')}</p>` : ''}`,
+    meal: `<div class="nums">${s.meal.how.map((h, i) => num(h.name, s.meal.howN ? h.count + '×' : null, on(s.meal.howN), p && pv(p.meal.howN ? p.meal.how[i].count + '×' : null, p.meal.howN))).join('')}</div>`,
+    weather: `<div class="nums">${num('Ø Temperatur', deg(s.weather.avg), on(s.weather.n), p && pv(deg(p.weather.avg), p.weather.n))}${num('Kältester Tag', s.weather.min && deg(s.weather.min.weather.temp), s.weather.min ? C.fmtDay(s.weather.min.date) + ', ' + on(s.weather.n) : on(0))}${num('Wärmster Tag', s.weather.max && deg(s.weather.max.weather.temp), s.weather.max ? C.fmtDay(s.weather.max.date) + ', ' + on(s.weather.n) : on(0))}</div>${s.weather.est ? `<p class="msg"><span class="tag">davon ${s.weather.est} geschätzt</span></p>` : ''}${s.weather.desc.length ? `<p class="msg">${s.weather.desc.slice(0, 8).map((d) => `${esc(d.text)} ${d.count}×`).join(', ')} (${on(s.weather.descN)})</p>` : ''}`,
+    nap: `<div class="nums">${num('Ø an Schlaftagen', s.nap.avg === null ? null : C.dur(s.nap.avg), on(s.nap.slept), p && pv(p.nap.avg === null ? null : C.dur(p.nap.avg), p.nap.slept))}${num('Tage ohne Schlaf', s.nap.none, on(s.nap.n), p && pv(p.nap.none, p.nap.n))}</div>`,
+  };
+}
+const careList = (s) => (s.care.items.length ? more(s.care.items.map((i) => `<li><span class="t">${esc(i.text)}</span>${i.count > 1 ? `<b>${i.count}×</b>` : ''}</li>`), 10, 'Weitere') + `<p class="msg">${on(s.care.n)}</p>` : none());
+const highlights = (list, f) => { const st = list.filter((e) => e[starField[f]]), rest = list.filter((e) => !e[starField[f]]); return !list.length ? none() : (st.length ? `<ul class="l">${st.map(moment(f)).join('')}</ul>` : none('Markiere deine Lieblingsmomente mit einem Stern.')) + (rest.length ? `<details ${st.length ? '' : 'open'}><summary>Alle anderen Einträge (${rest.length})</summary><ul class="l">${rest.map(moment(f)).join('')}</ul></details>` : '') + `<p class="msg">${on(list.length)}</p>`; };
+const mosaic = (list) => `<div class="mosaic">${list.map((p, i) => picBtn(p, list.length > 2 && i % 9 === 0 ? 'big' : '')).join('')}</div>`;
+const cell = (k, text) => { const m = C.moodById[entries.get(k)?.mood]; return `<button data-go="tag-${k}" ${k > C.today() ? 'disabled' : ''} class="${k === C.today() ? 'now' : ''}" style="${m ? `background:${m.color};color:${m.light ? '#fff' : '#36203f'}` : ''}" aria-label="${C.fmtDay(k)}: ${m ? m.name : 'keine Stimmung'}">${text}</button>`; };
+
+function month(m) {
+  const list = monthEntries(m), s = C.stats(list), ks = C.DAYS.filter((k) => C.monthOf(k) === m), cmp = compare && m > 1;
+  const N = numbers(s, cmp && C.stats(monthEntries(m - 1)), C.MONTHS[m - 2]), ax = (i) => ([1, 8, 15, 22, 29].includes(i + 1) ? i + 1 + '.' : '');
+  const pics = photoList((p) => C.monthOf(p.date) === m);
+  const temps = ks.map((k, x) => ({ k, x, w: entries.get(k)?.weather })).filter((o) => o.w && o.w.temp !== null).map((o) => ({ x: o.x, v: o.w.temp, tip: `${C.fmtDay(o.k)}: ${deg(o.w.temp)}${o.w.src === 'forecast' && !o.w.tempManual ? ' (Schätzung)' : ''}` }));
+  return `<header class="bar">${nav(m > 1 && 'monat-' + (m - 1), 'left', 'Vorheriger Monat')}<div><h1>${C.MONTHS[m - 1]}</h1><span class="soft">${s.n ? (s.n === 1 ? '1 erfasster Tag' : s.n + ' erfasste Tage') : '2027'}</span></div>${nav(m < 12 && 'monat-' + (m + 1), 'right', 'Nächster Monat')}</header>
+  <div class="card"><section><h2>Stimmung</h2><div class="pix">${['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map((d) => `<span>${d}</span>`).join('')}${'<span></span>'.repeat((C.weekday(ks[0]) + 6) % 7)}${ks.map((k, i) => cell(k, i + 1)).join('')}</div>${legend(s.mood.top)}<p class="msg">${on(s.mood.n)}</p></section></div>
+  ${m > 1 ? `<div class="card" style="padding-block:8px"><button class="tog" role="switch" aria-checked="${compare}" data-act="compare">Mit ${C.MONTHS[m - 2]} vergleichen<i></i></button></div>` : ''}
+  ${card('Stuhlgänge', N.poop)}${card('Kopfschmerzen', N.head)}${card('Selfcare-Momente', careList(s))}
+  ${card('Mahlzeiten', N.meal + (s.meal.n ? `<div style="height:14px"></div>` + more(s.meal.list.map((e) => `<li>${dlink(e.date)}<span class="t">${esc(e.meal || e.mealHow)}${e.meal && e.mealHow ? `<em>${e.mealHow}</em>` : ''}</span></li>`), 7, 'Weitere Mahlzeiten') : ''))}
+  ${card('Wetter', N.weather + line('Temperatur im Verlauf', temps, ks.length, ['1.', ks.length + '.']))}
+  ${card('Oskis Mittagsschlaf', N.nap + (s.nap.n ? columns('Dauer je Tag', ks.map((k, i) => { const e = entries.get(k), v = e && !e.nap.none ? C.minutes(e.nap) : null; return { ax: ax(i), tip: `${C.fmtDay(k)}: ${v ? C.dur(v) : e?.nap.none ? 'kein Mittagsschlaf' : 'nicht erfasst'}`, parts: v ? [{ v, color: '#A56BC6' }] : [] }; }), true) : ''))}
+  ${card('Oski-Highlights', highlights(s.oski, 'oski'))}${card('Jan-Highlights', highlights(s.jan, 'jan'))}
+  ${card('Fotocollage', pics.length ? mosaic(pics) : none('Noch keine Fotos.'))}`;
+}
+/** Markierte Fotos; ohne Markierung eine gleichmäßige Auswahl über das Jahr. */
+export function pickPhotos(max = 24) { const all = photoList(), st = all.filter((p) => p.star); if (st.length) return st; return all.length <= max ? all : Array.from({ length: max }, (_, i) => all[Math.floor((i * all.length) / max)]); }
+function year() {
+  const s = C.stats(entries.values()), N = numbers(s), ms = C.MONTHS.map((n, i) => ({ n, s: C.stats(monthEntries(i + 1)) })), ini = C.MONTHS.map((n) => n[0]), pics = pickPhotos();
+  return `<header class="hero" style="padding-bottom:26px"><h1>Mein 2027</h1>${yearHeart()}<p>${s.n ? `${s.n} von 365 Tagen festgehalten` : 'Dein Erinnerungsbuch füllt sich mit jedem Tag'}</p><button class="go" data-act="pdf">Als PDF sichern</button></header>
+  <div class="card"><section><h2>365 Tage Stimmung</h2><div class="y365"><span></span>${ini.map((i) => `<span>${i}</span>`).join('')}${Array.from({ length: 31 }, (_, d) => `<span>${d + 1}</span>` + Array.from({ length: 12 }, (_, m) => (d < C.daysIn(m + 1) ? cell(C.key(m + 1, d + 1), '') : '<span></span>')).join('')).join('')}</div>${legend(s.mood.top)}<p class="msg">${on(s.mood.n)}</p></section></div>
+  ${card('Häufigste Stimmungen', s.mood.n ? hbars(s.mood.top, s.mood.top[0].count) + columns('Stimmung im Jahresverlauf', ms.map((o, i) => ({ ax: ini[i], lab: '', tip: `${o.n}: ${o.s.mood.top.map((m) => `${m.name} ${m.count}`).join(', ') || 'nicht erfasst'}`, parts: C.MOODS.map((m) => ({ v: o.s.mood.top.find((x) => x.id === m.id)?.count || 0, color: m.color })).filter((p) => p.v) }))) + `<p class="msg">${on(s.mood.n)}</p>` : none())}
+  ${card('Kopfschmerzen', N.head + (s.head.n ? columns('Kopfschmerztage je Monat', ms.map((o, i) => ({ ax: ini[i], lab: o.s.head.days ?? '', tip: `${o.n}: ${o.s.head.days === null ? 'nicht erfasst' : `${o.s.head.days} ${on(o.s.head.n)}`}`, parts: o.s.head.days ? [{ v: o.s.head.days, color: '#E5701A' }] : [] }))) : ''))}
+  ${card('Stuhlgänge', N.poop)}${card('Selfcare-Highlights', careList(s))}
+  ${card('Alle Oski-Erinnerungen', s.oski.length ? more(s.oski.map(moment('oski')), 20, 'Weitere Erinnerungen') + `<p class="msg">${on(s.oski.length)}</p>` : none())}
+  ${card('Schönste Momente mit Jan', highlights(s.jan, 'jan'))}
+  ${card('Fotocollage', pics.length ? mosaic(pics) + `<a class="link" href="#collage">Alle Fotos ansehen${icon('right')}</a>` : none('Noch keine Fotos.'))}
+  ${card('Essen', N.meal + (s.meal.top.length ? `<div class="ch"><h3>Am häufigsten gegessen</h3><ul class="l">${s.meal.top.slice(0, 8).map((t) => `<li><span class="t">${esc(t.text)}</span><b>${t.count}×</b></li>`).join('')}</ul></div>` : ''))}
+  ${card('Wetter', N.weather + line('Ø Temperatur je Monat', ms.map((o, x) => ({ x, v: o.s.weather.avg, tip: `${o.n}: ${deg(o.s.weather.avg)} (${on(o.s.weather.n)})` })).filter((p) => p.v !== null), 12, ini))}
+  ${card('Oskis Mittagsschlaf', N.nap + (s.nap.slept ? columns('Ø Dauer je Monat in Minuten', ms.map((o, i) => ({ ax: ini[i], lab: o.s.nap.avg ? Math.round(o.s.nap.avg) : '', tip: `${o.n}: ${o.s.nap.avg ? `${C.dur(o.s.nap.avg)} (${on(o.s.nap.slept)})` : 'nicht erfasst'}`, parts: o.s.nap.avg ? [{ v: o.s.nap.avg, color: '#A56BC6' }] : [] }))) : ''))}`;
+}
+function collage() {
+  const all = photoList(), t = C.today();
+  return `<header class="bar" style="grid-template-columns:1fr auto;text-align:left"><div><h1>Fotocollage</h1><span class="soft">${all.length ? (all.length === 1 ? '1 Foto' : all.length + ' Fotos') : ''}</span></div><button data-act="add" data-date="${t}" aria-label="Foto für heute hinzufügen">${icon('plus')}</button></header>` +
+  (all.length ? C.MONTHS.map((n, i) => { const l = all.filter((p) => C.monthOf(p.date) === i + 1); return l.length ? `<section class="blk"><h2>${n}</h2>${mosaic(l)}</section>` : ''; }).join('') : `<div class="card" style="padding:44px 24px;text-align:center"><p style="margin-bottom:18px">Hier wächst deine Collage. Fotos gehören immer zu einem Tag.</p><button class="go" data-act="add" data-date="${t}">Erstes Foto hinzufügen</button></div>`);
+}
+function more_() {
+  const th = settings.theme || 'auto';
+  return `<header class="bar">${nav('start', 'left', 'Zur Startseite')}<h1>Einstellungen</h1><i></i></header><div class="card">
+  <section><h2>Tägliche Erinnerung</h2><p class="soft" style="margin-bottom:12px">Trägt bis 31. Dezember jeden Tag einen Termin mit Hinweis in deinen Kalender ein.</p><div class="row"><input type="time" id="remind" value="${esc(settings.remind || '20:30')}" aria-label="Uhrzeit"><button class="go" data-act="ics">In den Kalender</button></div><p class="msg">Zum Ändern den alten Termin im Kalender löschen und neu eintragen.</p></section>
+  <section><h2>Sicherung</h2><p class="soft" style="margin-bottom:12px">Alle Daten und Fotos in einer Datei. ${settings.backup ? `Zuletzt am ${new Date(settings.backup).toLocaleDateString('de-DE')}.` : 'Noch keine Sicherung erstellt.'}</p><div class="row"><button class="go" data-act="backup">Sichern</button><button class="go alt" data-act="restore">Wiederherstellen</button></div><p class="msg">Wird die App vom Home-Bildschirm gelöscht, sind auch die Daten weg. Sichere regelmäßig.</p></section>
+  <section><h2>Wetter</h2><p class="soft">${settings.wx ? 'Wird beim Check-in automatisch für deinen Standort abgerufen.' : 'Automatischer Abruf ist aus.'}</p><button class="tog" role="switch" aria-checked="${!!settings.wx}" data-act="wxauto">Automatisch abrufen<i></i></button><p class="msg">Dafür wird dein ungefährer Standort (auf etwa 1 km gerundet) an Open-Meteo gesendet. Sonst verlässt nichts dein Gerät.</p></section>
+  <section><h2>Darstellung</h2><div class="seg" role="radiogroup" aria-label="Darstellung">${[['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([v, l]) => `<button role="radio" aria-checked="${th === v}" data-theme-set="${v}">${l}</button>`).join('')}</div></section></div>`;
+}
+
+/* ---------- Navigation ---------- */
+const PAGES = [['start', 'home', 'Start'], ['tag', 'edit', 'Check-in'], ['monat', 'cal', 'Monat'], ['jahr', 'year', 'Jahr'], ['collage', 'photo', 'Collage']];
+let last = '';
+function route() {
+  const h = location.hash.slice(1), t = C.today(); let m, html, cur = 'start';
+  const okDay = (d) => C.isDay(d) && d <= t;
+  if ((m = h.match(/^tag-(\d{4}-\d\d-\d\d)$/)) && okDay(m[1])) { html = checkin(m[1]); cur = 'tag'; }
+  else if ((m = h.match(/^tracker-([a-z]+)-(\d{4}-\d\d-\d\d)$/)) && okDay(m[2]) && SEC[m[1]]) { html = tracker(m[1], m[2]); cur = 'tag'; }
+  else {
+    flush(); draft = null;
+    if ((m = h.match(/^monat-(\d+)$/)) && m[1] >= 1 && m[1] <= 12) { html = month(+m[1]); cur = 'monat'; }
+    else if (h === 'jahr') { html = year(); cur = 'jahr'; } else if (h === 'collage') { html = collage(); cur = 'collage'; } else if (h === 'mehr') html = more_(); else html = home();
+  }
+  $('#view').innerHTML = html; fit();
+  $('#nav').innerHTML = PAGES.map(([id, ic, l]) => `<a href="#${id === 'tag' ? 'tag-' + t : id === 'monat' ? 'monat-' + C.monthOf(t) : id}" ${cur === id ? 'aria-current="page"' : ''}>${icon(ic)}${l}</a>`).join('');
+  if (last !== h) { scrollTo(0, 0); $('#view').focus({ preventScroll: true }); } last = h;
+  if (draft && settings.wx && $('#s-weather')) autoWeather();
+}
+addEventListener('hashchange', route);
+const go = (h) => { location.hash = h; };
+
+/* ---------- Eingaben ---------- */
+const at = (p) => p.split('.').reduce((o, k) => o[k], draft);
+const put = (p, v) => { const a = p.split('.'), l = a.pop(); a.reduce((o, k) => o[k], draft)[l] = v; dirty = true; };
+const MAX = { poop: 10, 'head.h': 24, 'head.m': 59, 'nap.h': 5, 'nap.m': 59 };
+function showNum(id) { const v = at(id), n = $(`[id="n-${id}"]`); if (!n) return; if (n.tagName === 'INPUT') n.value = v ?? ''; else n.textContent = v ?? '–'; $(`[data-clear="${id}"]`).hidden = v === null; }
+function step(id, d) { const v = at(id); put(id, v === null ? (d < 0 ? 0 : 1) : Math.min(MAX[id], Math.max(0, v + d))); showNum(id); }
+let holdT, held = false;
+document.addEventListener('pointerdown', (ev) => {
+  const b = ev.target.closest('[data-step]'); held = false; if (!b) return;
+  holdT = setTimeout(function rep() { held = true; step(b.dataset.step, +b.dataset.d); holdT = setTimeout(rep, 90); }, 450);
+});
+for (const n of ['pointerup', 'pointercancel', 'blur']) addEventListener(n, () => clearTimeout(holdT));
+document.addEventListener('contextmenu', (e) => { if (e.target.closest('[data-step]')) e.preventDefault(); });
+
+document.addEventListener('input', (ev) => {
+  const e = ev.target, d = e.dataset;
+  if (!draft) return;
+  if (d.text) { put(d.text, e.value); fit(e.parentElement); }
+  else if (d.num) { const s = e.value.replace(/\D/g, ''); put(d.num, s === '' ? null : Math.min(+d.max, +s)); showNum(d.num); }
+  else if (e.id === 't-temp') setTemp(e.value);
+  else if (e.id === 't-desc') { draft.weather.desc = e.value; draft.weather.descManual = true; dirty = true; }
+});
+function setTemp(text) {
+  tempText = text; const v = C.parseTemp(text); draft.weather.temp = v; draft.weather.tempManual = true; dirty = true;
+  $('.grow').dataset.v = text || '–';
+  const m = $('#wmsg'), bad = text.trim() && v === null && !/^[-−–]$/.test(text.trim());
+  m.textContent = bad ? 'Bitte eine Zahl eingeben, zum Beispiel −3,5.' : ''; m.classList.toggle('bad', !!bad);
+}
+document.addEventListener('change', (ev) => {
+  const e = ev.target;
+  if (e.id === 'jump' && C.isDay(e.value) && e.value <= C.today()) go(e.dataset.prefix + e.value);
+  if (e.id === 'remind') { settings.remind = e.value; saveSettings(); }
+  if (e.id === 'pick') { addPhotos([...e.files]); e.value = ''; }
+  if (e.id === 'restore') { const f = e.files[0]; e.value = ''; if (f) restore(f); }
+});
+document.addEventListener('click', async (ev) => {
+  const b = ev.target.closest('button'); if (!b || b.closest('dialog')) return; const d = b.dataset;
+  if (d.go) return go(d.go);
+  if (d.photo) return view(d.photo);
+  if (d.tip) { $$('.on', b.parentElement).forEach((x) => x.classList.remove('on')); b.classList.add('on'); $('.read', b.closest('.ch')).textContent = d.tip; return; }
+  if (d.themeSet) { settings.theme = d.themeSet; saveSettings(); theme(); return route(); }
+  if (d.star?.includes(':')) {
+    const [f, k] = d.star.split(':'), e = entries.get(k), y = scrollY; e[starField[f]] = !e[starField[f]]; 
+    try { await S.putEntry(e); } catch { e[starField[f]] = !e[starField[f]]; toast('Konnte nicht gespeichert werden'); }
+    route(); return scrollTo(0, y);
+  }
+  if (draft) {
+    if (d.step) { if (!held) step(d.step, +d.d); held = false; return; }
+    if (d.clear) { put(d.clear, null); return showNum(d.clear); }
+    if (d.star) { put(starField[d.star], !draft[starField[d.star]]); b.setAttribute('aria-pressed', draft[starField[d.star]]); return; }
+    if (d.mood) { put('mood', draft.mood === d.mood ? null : d.mood); return redraw('mood'); }
+    if (d.has) { const v = d.has === '1'; put('head.has', draft.head.has === v ? null : v); return redraw('head'); }
+    if (d.level) { put('head.level', draft.head.level === +d.level ? null : +d.level); return redraw('head'); }
+    if (d.pain) { const t = draft.head.types; put('head.types', t.includes(d.pain) ? t.filter((x) => x !== d.pain) : [...t, d.pain]); return redraw('head'); }
+    if (d.how) { put('mealHow', draft.mealHow === d.how ? null : d.how); return redraw('meal'); }
+  }
+  const act = {
+    save: async () => { if (await save()) route(); },
+    nonap: () => { put('nap.none', !draft.nap.none); redraw('nap'); },
+    sign: () => { const t = tempText.trim(), n = /^[-−–]/.test(t) ? t.slice(1) : '-' + t; $('#t-temp').value = n; setTemp(n); $('#t-temp').focus(); },
+    weather: () => { settings.wx = true; saveSettings(); getWeather(true); },
+    add: () => { addDate = d.date; $('#pick').click(); },
+    compare: () => { compare = !compare; const y = scrollY; route(); scrollTo(0, y); },
+    wxauto: () => { settings.wx = !settings.wx; saveSettings(); route(); },
+    restore: () => $('#restore').click(), backup, pdf, ics,
+  }[d.act];
+  act?.();
+});
+document.addEventListener('pointermove', (ev) => { const b = ev.pointerType === 'mouse' && ev.target.closest?.('[data-tip]'); if (b) $('.read', b.closest('.ch')).textContent = b.dataset.tip; lineTip(ev); });
+document.addEventListener('pointerdown', lineTip);
+function lineTip(ev) { const s = ev.target.closest?.('[data-line]'); if (!s) return; const r = s.getBoundingClientRect(), x = ((ev.clientX - r.left) / r.width) * 660, p = JSON.parse(s.dataset.line); $('.read', s.closest('.ch')).textContent = p.reduce((a, c) => (Math.abs(c[0] - x) < Math.abs(a[0] - x) ? c : a))[1]; }
+
+/* ---------- Wetter (Open-Meteo) ---------- */
+async function fetchDay(date, lat, lon) {
+  const q = `latitude=${lat}&longitude=${lon}&start_date=${date}&end_date=${date}&daily=temperature_2m_mean,weather_code&timezone=auto`;
+  const one = async (host, src) => {
+    const c = new AbortController(), t = setTimeout(() => c.abort(), 12000);
+    try { const r = await fetch(`https://${host}?${q}`, { signal: c.signal }); if (!r.ok) throw new Error('HTTP ' + r.status); const w = C.readWeather(await r.json(), date); return w && { ...w, src }; } finally { clearTimeout(t); }
+  };
+  const age = C.ageInDays(date);
+  if (age > 5) { try { const w = await one('archive-api.open-meteo.com/v1/archive', 'archive'); if (w && w.temp !== null) return w; } catch (e) { if (age > 90) throw e; } }
+  return age > 90 ? null : one('api.open-meteo.com/v1/forecast', 'forecast');
+}
+const locate = () => new Promise((ok, no) => { if (!navigator.geolocation) return no({ code: 2 }); navigator.geolocation.getCurrentPosition((p) => ok({ lat: +p.coords.latitude.toFixed(2), lon: +p.coords.longitude.toFixed(2) }), no, { timeout: 15000, maximumAge: 36e5 }); });
+function applyWeather(w, r, loc, fillEmpty) {
+  let ch = false;
+  if (r.temp !== null && (!w.tempManual || (fillEmpty && w.temp === null))) { w.temp = r.temp; w.tempManual = false; ch = true; }
+  if (r.desc && (!w.descManual || (fillEmpty && !w.desc))) { w.desc = r.desc; w.descManual = false; ch = true; }
+  if (ch) Object.assign(w, { src: r.src, lat: loc.lat, lon: loc.lon });
+  return ch;
+}
+async function getWeather(byTap) {
+  const d = draft; if (!d || wx.busy) return;
+  const say = (msg, bad) => { if (draft === d) { wx = { busy: false, msg, bad }; redraw('weather'); } };
+  wx = { busy: true, msg: '', bad: false }; if (byTap) redraw('weather');
+  let loc; try { loc = d.weather.lat !== null ? { lat: d.weather.lat, lon: d.weather.lon } : await locate(); } catch (e) { return say(PREVIEW ? 'In der Vorschau gibt es keinen Standort.' : e.code === 1 ? 'Standort ist nicht erlaubt. Du kannst das Wetter selbst eintragen.' : 'Standort nicht gefunden. Du kannst das Wetter selbst eintragen.', byTap); }
+  let r; try { r = await fetchDay(d.date, loc.lat, loc.lon); } catch { return say(navigator.onLine ? 'Der Wetterdienst antwortet gerade nicht.' : 'Offline. Das Wetter kannst du später abrufen.', byTap); }
+  if (draft !== d) return;
+  if (!r) return say('Für diesen Tag gibt es keine Wetterdaten.', false);
+  if (applyWeather(d.weather, r, loc, byTap)) { dirty = true; if (!d.weather.tempManual && document.activeElement?.id !== 't-temp') tempText = d.weather.temp === null ? '' : String(d.weather.temp).replace('.', ','); }
+  const a = document.activeElement?.id, typing = (a === 't-temp' || a === 't-desc') && !byTap;
+  if (typing) wx = { busy: false, msg: '', bad: false }; else say(byTap && d.weather.tempManual && d.weather.descManual ? 'Deine eigenen Werte bleiben stehen.' : '', false);
+}
+/** Automatisch nur, wenn etwas fehlt oder die heutige Vorhersage aufgefrischt werden kann. */
+function autoWeather() {
+  const w = draft.weather, openT = !w.tempManual && w.temp === null, openD = !w.descManual && !w.desc;
+  if (tried !== draft && (openT || openD || (draft.date === C.today() && w.src === 'forecast' && !(w.tempManual && w.descManual)))) { tried = draft; getWeather(false); }
+}
+/** Ersetzt ältere Schätzungen durch Archivdaten; eigene Werte bleiben unberührt. */
+async function settleEstimates() {
+  if (!settings.wx || !navigator.onLine) return;
+  for (const { date, weather } of [...entries.values()].filter((e) => e.weather.src === 'forecast' && e.weather.lat !== null && !(e.weather.tempManual && e.weather.descManual) && C.ageInDays(e.date) > 6).slice(0, 20)) {
+    try {
+      const r = await fetchDay(date, weather.lat, weather.lon), e = entries.get(date);
+      if (r?.src === 'archive' && e && draft?.date !== date && applyWeather(e.weather, r, weather, false)) await S.putEntry(e);
+    } catch { return; }
+  }
+}
+
+/* ---------- Fotos ---------- */
+async function shrink(img, max, q) {
+  const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+  const b = await new Promise((r) => c.toBlob(r, 'image/jpeg', q)), o = { w: c.width, h: c.height, buf: await b.arrayBuffer() }; c.width = c.height = 0; return o;
+}
+async function addPhotos(files) {
+  const date = addDate; let ok = 0, bad = 0, full = false;
+  for (const f of files) {
+    const img = new Image(), u = URL.createObjectURL(f);
+    try {
+      img.src = u; await img.decode();
+      const big = await shrink(img, 1800, 0.84), sm = await shrink(img, 560, 0.8);
+      const p = { id: [...crypto.getRandomValues(new Uint8Array(12))].map((n) => n.toString(16).padStart(2, '0')).join(''), date, star: false, w: big.w, h: big.h, added: Date.now() + ok, thumb: sm.buf };
+      try { await S.putPhoto(p, big.buf); } catch { full = true; break; }
+      photos.set(p.id, p); ok++;
+    } catch { bad++; } finally { URL.revokeObjectURL(u); }
+  }
+  if ($('#s-photos') && draft?.date === date) $('#s-photos').outerHTML = daypics(date); else if (location.hash === '#collage') route();
+  toast(full ? 'Kein Platz mehr für weitere Fotos' : bad ? `${bad} Bild konnte nicht gelesen werden` : ok === 1 ? 'Foto gespeichert' : `${ok} Fotos gespeichert`);
+}
+async function view(id) {
+  const scope = location.hash.startsWith('#monat-') ? (p) => C.monthOf(p.date) === +location.hash.slice(7) : draft ? (p) => p.date === draft.date : () => true;
+  const d = $('#viewer'); let list = photoList(scope), i = list.findIndex((p) => p.id === id), url;
+  const show = async () => {
+    const p = list[i]; if (!p) return d.close();
+    d.innerHTML = `<header><button id="vx" aria-label="Schließen">${icon('x')}</button><button id="vd">${C.fmtDay(p.date)}</button><button class="star" id="vs" aria-pressed="${p.star}" aria-label="Lieblingsfoto">${icon('star')}</button></header><img src="${thumb(p)}" alt="Foto vom ${C.fmtDay(p.date)}"><footer><button id="vp" ${i ? '' : 'disabled'} aria-label="Vorheriges Foto">${icon('left')}</button><button id="vt" aria-label="Foto löschen">${icon('trash')}</button><button id="vn" ${i < list.length - 1 ? '' : 'disabled'} aria-label="Nächstes Foto">${icon('right')}</button></footer>`;
+    $('#vx').onclick = () => d.close(); $('#vp').onclick = () => { i--; show(); }; $('#vn').onclick = () => { i++; show(); };
+    $('#vd').onclick = () => { d.close(); go('tag-' + p.date); };
+    $('#vs').onclick = async () => { p.star = !p.star; try { await S.putPhoto(p); } catch { p.star = !p.star; toast('Konnte nicht gespeichert werden'); } $('#vs').setAttribute('aria-pressed', p.star); };
+    $('#vt').onclick = async () => {
+      if (!await ask('Foto löschen?', `Das Foto vom ${C.fmtDay(p.date)} wird endgültig gelöscht.`, 'Löschen')) return;
+      try { await S.delPhoto(p.id); } catch { return toast('Konnte nicht gelöscht werden'); }
+      photos.delete(p.id); URL.revokeObjectURL(urls.get(p.id)); urls.delete(p.id); list = photoList(scope); i = Math.min(i, list.length - 1); show();
+    };
+    const buf = await S.fullPhoto(p.id).catch(() => null);
+    if (buf && list[i] === p && d.open) { URL.revokeObjectURL(url); url = URL.createObjectURL(new Blob([buf], { type: 'image/jpeg' })); $('img', d).src = url; }
+  };
+  d.onclose = () => { URL.revokeObjectURL(url); const y = scrollY; if (draft && $('#s-photos')) $('#s-photos').outerHTML = daypics(draft.date); else route(); scrollTo(0, y); };
+  d.showModal(); show();
+}
+
+/* ---------- Dateien ---------- */
+const noPreview = () => PREVIEW && (toast('Das geht erst in der installierten App'), true);
+async function backup() {
+  if (noPreview()) return;
+  try {
+    busy('Die Sicherung wird erstellt.');
+    const z = await S.exportZip([...entries.values()].sort((a, b) => (a.date < b.date ? -1 : 1)), photoList(), (i, n) => { $('#bt').textContent = `Foto ${i} von ${n}`; });
+    if (await handOver(z, `Mein-2027-Sicherung-${C.localKey()}.zip`, `${entries.size} Tage und ${photos.size} Fotos, ${C.de(z.size / 1e6)} MB. Am besten in iCloud Drive ablegen.`)) { settings.backup = Date.now(); saveSettings(); route(); }
+  } catch (e) { $('#dlg').close(); ask('Sicherung nicht möglich', e.message, 'OK', null); }
+}
+async function restore(file) {
+  try {
+    busy('Die Sicherung wird geprüft.');
+    const z = await S.readZip(file); $('#dlg').close();
+    if (!await ask('Wiederherstellen?', `${z.entries.length} Tage und ${z.photos.length} Fotos. Gleiche Tage werden ersetzt, alle anderen bleiben erhalten.`, 'Wiederherstellen')) return;
+    busy('Wird übernommen.');
+    await S.importZip(z, (i, n) => { $('#bt').textContent = `Foto ${i} von ${n}`; });
+    await load(); $('#dlg').close(); toast('Alles wieder da'); route();
+  } catch (e) { $('#dlg').close(); ask('Nicht wiederhergestellt', e.message || 'Die Datei konnte nicht gelesen werden.', 'OK', null); }
+}
+async function pdf() {
+  if (noPreview()) return;
+  try {
+    busy('Dein Erinnerungsbuch wird gestaltet.');
+    const { makeBook } = await import('./book.js');
+    const b = await makeBook({ entries, photos: pickPhotos(), full: S.fullPhoto, onStep: (n) => { $('#bt').textContent = `Seite ${n}`; } });
+    await handOver(b, 'Mein-2027.pdf', `Dein Erinnerungsbuch ist ${C.de(b.size / 1e6)} MB groß.`);
+  } catch (e) { $('#dlg').close(); ask('PDF nicht möglich', e.message, 'OK', null); }
+}
+export function icsText(time, start) {
+  const [h, m] = time.split(':'), s = start.replace(/-/g, ''), stamp = new Date().toISOString().replace(/[-:]|\.\d+/g, '');
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Mein 2027 Tracker//DE', 'BEGIN:VEVENT', `UID:mein-2027-tracker-${stamp}`, `DTSTAMP:${stamp}`, `DTSTART:${s}T${h}${m}00`, 'DURATION:PT5M', 'RRULE:FREQ=DAILY;UNTIL=20271231T235959', 'SUMMARY:Mein 2027 Tracker', 'TRANSP:TRANSPARENT', 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Zeit für deinen Check-in', 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n');
+}
+async function ics() {
+  if (noPreview()) return;
+  const v = $('#remind').value; if (!v) return toast('Bitte eine Uhrzeit wählen');
+  settings.remind = v; saveSettings(); await share(new Blob([icsText(v, C.today())], { type: 'text/calendar' }), 'Tracker-Erinnerung.ics');
+}
+
+/* ---------- Start ---------- */
+function theme() { const t = settings.theme; if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; else if (!PREVIEW) delete document.documentElement.dataset.theme; }
+async function load() { const a = await S.loadAll(); entries.clear(); photos.clear(); a.entries.forEach((e) => entries.set(e.date, e)); a.photos.forEach((p) => photos.set(p.id, p)); settings = a.settings; }
+(async () => {
+  if (PREVIEW) { const n = $('#note'); n.hidden = false; n.textContent = 'Vorschau zum Ausprobieren. Einträge hier sind nicht dauerhaft sicher.'; }
+  history.replaceState(null, '', '#start'); // Beim Öffnen erscheint immer die Startseite
+  try { await load(); } catch { await ask('Speicher nicht verfügbar', 'Die App kann auf diesem Gerät gerade nichts speichern. Im privaten Modus funktioniert sie nicht.', 'OK', null); }
+  theme(); route();
+  if (!PREVIEW) { navigator.storage?.persist?.(); navigator.serviceWorker?.register('sw.js').catch(() => {}); }
+  settleEstimates();
+})();

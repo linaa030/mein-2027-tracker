@@ -1,0 +1,158 @@
+// Reiner Rechenkern ohne Oberfläche: Datum, Einträge, Statistik, Wettertexte.
+export const YEAR = 2027;
+export const MONTHS = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
+export const WEEKDAYS = ['Sonntag','Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag'];
+const p2 = (n) => String(n).padStart(2, '0');
+export const key = (m, d) => `${YEAR}-${p2(m)}-${p2(d)}`;
+export const daysIn = (m) => new Date(Date.UTC(YEAR, m, 0)).getUTCDate();
+export const DAYS = Array.from({ length: 12 }, (_, m) => Array.from({ length: daysIn(m + 1) }, (_, d) => key(m + 1, d + 1))).flat();
+const DAYSET = new Set(DAYS);
+export const isDay = (s) => DAYSET.has(s);
+export const localKey = (d = new Date()) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+/** Heutiger Tag, auf 2027 begrenzt. */
+export const today = () => { const t = localKey(); return t < DAYS[0] ? DAYS[0] : t > DAYS[364] ? DAYS[364] : t; };
+export const shift = (k, n) => DAYS[DAYS.indexOf(k) + n];
+export const weekday = (k) => new Date(k + 'T00:00:00Z').getUTCDay();
+export const monthOf = (k) => +k.slice(5, 7);
+export const fmtDay = (k) => `${+k.slice(8)}. ${MONTHS[monthOf(k) - 1]}`;
+export const fmtShort = (k) => `${+k.slice(8)}.${monthOf(k)}.`;
+export const ageInDays = (k) => Math.round((Date.parse(localKey() + 'T00:00:00Z') - Date.parse(k + 'T00:00:00Z')) / 864e5);
+
+export const MOODS = [
+  { id: 'gluecklich', name: 'Glücklich', color: '#FFCB2E' },
+  { id: 'energie', name: 'Energiegeladen', color: '#FF8A1F' },
+  { id: 'entspannt', name: 'Entspannt', color: '#62CBF7' },
+  { id: 'okay', name: 'Okay', color: '#6CB944' },
+  { id: 'muede', name: 'Müde', color: '#FF94C2' },
+  { id: 'aengstlich', name: 'Ängstlich', color: '#A045C4', light: true },
+  { id: 'gestresst', name: 'Gestresst', color: '#2A6BE0', light: true },
+  { id: 'traurig', name: 'Traurig', color: '#98979C' },
+];
+export const moodById = Object.fromEntries(MOODS.map((m) => [m.id, m]));
+export const MEALS = ['Selbst gekocht', 'Bestellt', 'Auswärts gegessen'];
+export const PAINS = ['Migräne', 'Druck', 'Stechen', 'Spannung'];
+
+/* ---------- Einträge ---------- */
+const int = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : null);
+const str = (v) => (typeof v === 'string' ? v : '');
+const num = (v, lo, hi) => (typeof v === 'number' && isFinite(v) && v >= lo && v <= hi ? v : null);
+
+/** Bringt jeden Eintrag (neu, geladen oder importiert) in eine gültige Form. Fehlendes bleibt null. */
+export function normalize(e, date) {
+  const h = e?.head || {}, n = e?.nap || {}, w = e?.weather || {};
+  return {
+    date,
+    mood: moodById[e?.mood] ? e.mood : null,
+    poop: int(e?.poop, 0, 10),
+    oski: str(e?.oski), oskiStar: e?.oskiStar === true,
+    head: {
+      has: typeof h.has === 'boolean' ? h.has : null,
+      level: int(h.level, 1, 10), h: int(h.h, 0, 24), m: int(h.m, 0, 59),
+      types: Array.isArray(h.types) ? PAINS.filter((t) => h.types.includes(t)) : [], note: str(h.note),
+    },
+    selfcare: str(e?.selfcare),
+    meal: str(e?.meal), mealHow: MEALS.includes(e?.mealHow) ? e.mealHow : null,
+    weather: {
+      temp: num(w.temp, -90, 70), desc: str(w.desc),
+      tempManual: w.tempManual === true, descManual: w.descManual === true,
+      src: ['forecast', 'archive'].includes(w.src) ? w.src : null,
+      lat: num(w.lat, -90, 90), lon: num(w.lon, -180, 180),
+    },
+    nap: { none: n.none === true, h: int(n.h, 0, 5), m: int(n.m, 0, 59) },
+    jan: str(e?.jan), janStar: e?.janStar === true,
+    updatedAt: num(e?.updatedAt, 0, 1e15) ?? 0,
+  };
+}
+/** Räumt vor dem Speichern auf: ausgeblendete Angaben werden nicht mitgespeichert. */
+export function tidy(d) {
+  const e = normalize(structuredClone(d), d.date);
+  for (const f of ['oski', 'selfcare', 'meal', 'jan']) e[f] = e[f].trim();
+  e.head.note = e.head.note.trim(); e.weather.desc = e.weather.desc.trim();
+  if (e.head.has !== true) Object.assign(e.head, { level: null, h: null, m: null, types: [], note: '' });
+  if (e.nap.none) e.nap.h = e.nap.m = null;
+  if (!e.oski) e.oskiStar = false;
+  if (!e.jan) e.janStar = false;
+  return e;
+}
+export const filled = {
+  mood: (e) => e.mood !== null, poop: (e) => e.poop !== null, oski: (e) => !!e.oski,
+  head: (e) => e.head.has !== null, selfcare: (e) => !!e.selfcare, meal: (e) => !!(e.meal || e.mealHow),
+  weather: (e) => e.weather.temp !== null || !!e.weather.desc,
+  nap: (e) => e.nap.none || e.nap.h !== null || e.nap.m !== null, jan: (e) => !!e.jan,
+};
+export const isEmpty = (e) => !Object.values(filled).some((f) => f(e)) && !e.weather.tempManual && !e.weather.descManual;
+/** Selbst etwas eingetragen? Automatisches Wetter allein zählt nicht als erfasster Tag. */
+export const byHand = (e) => Object.entries(filled).some(([k, f]) => (k === 'weather' ? e.weather.tempManual || e.weather.descManual : true) && f(e));
+/** Minuten gesamt; nichts oder 0:00 gilt als nicht erfasst. */
+export const minutes = (o) => ((o.h ?? 0) * 60 + (o.m ?? 0)) || null;
+
+/* ---------- Zahlen ---------- */
+export const de = (n, dec = 1) => n.toLocaleString('de-DE', { maximumFractionDigits: dec }).replace('-', '−');
+export const dur = (m) => { m = Math.round(m); const h = Math.floor(m / 60), r = m % 60; return h ? `${h}:${p2(r)} Std.` : `${r} Min.`; };
+export const days = (n) => (n === 1 ? '1 Tag' : `${n} Tagen`);
+/** Text → Zahl, mit Komma oder Punkt, Minus oder −. Ungültiges ergibt null. */
+export function parseTemp(s) {
+  const t = s.trim().replace(/[−–]/g, '-').replace(/\s*°?\s*C?$/i, '');
+  return /^[-+]?(\d{1,2}([.,]\d*)?|[.,]\d+)$/.test(t) ? num(parseFloat(t.replace(',', '.')), -90, 70) : null;
+}
+
+/* ---------- Statistik ---------- */
+const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
+/** Zählt Texte ohne Rücksicht auf Groß-/Kleinschreibung, häufigste zuerst. */
+export function tally(list) {
+  const m = new Map();
+  for (const raw of list) {
+    const t = raw.trim().replace(/^[-•*]\s*/, '').replace(/[.!]+$/, '').trim();
+    if (!t) continue;
+    const k = t.toLocaleLowerCase('de');
+    const o = m.get(k); if (o) o.count++; else m.set(k, { text: t, count: 1 });
+  }
+  return [...m.values()].sort((a, b) => b.count - a.count || a.text.localeCompare(b.text, 'de'));
+}
+export function stats(list) {
+  const L = [...list].sort((a, b) => (a.date < b.date ? -1 : 1));
+  const has = (k) => L.filter(filled[k]);
+  const mood = has('mood'), poop = has('poop'), head = has('head'), care = has('selfcare'), meal = has('meal');
+  const pain = head.filter((e) => e.head.has);
+  const lev = pain.filter((e) => e.head.level !== null), pd = pain.filter((e) => minutes(e.head));
+  const temps = L.filter((e) => e.weather.temp !== null), descs = L.filter((e) => e.weather.desc);
+  const none = L.filter((e) => e.nap.none), slept = L.filter((e) => !e.nap.none && minutes(e.nap));
+  const how = L.filter((e) => e.mealHow);
+  const ext = (s) => temps.reduce((a, e) => (!a || s * e.weather.temp > s * a.weather.temp ? e : a), null);
+  return {
+    n: L.filter(byHand).length,
+    mood: { n: mood.length, top: MOODS.map((m) => ({ ...m, count: mood.filter((e) => e.mood === m.id).length })).filter((m) => m.count).sort((a, b) => b.count - a.count) },
+    poop: { n: poop.length, sum: poop.length ? poop.reduce((a, e) => a + e.poop, 0) : null },
+    head: { n: head.length, days: head.length ? pain.length : null, level: avg(lev.map((e) => e.head.level)), levelN: lev.length, dur: avg(pd.map((e) => minutes(e.head))), durN: pd.length, types: tally(pain.flatMap((e) => e.head.types)) },
+    care: { n: care.length, items: tally(care.flatMap((e) => e.selfcare.split(/[\n,;]+/))) },
+    meal: { n: meal.length, howN: how.length, how: MEALS.map((m) => ({ name: m, count: how.filter((e) => e.mealHow === m).length })), list: meal, top: tally(meal.map((e) => e.meal)) },
+    weather: { n: temps.length, avg: avg(temps.map((e) => e.weather.temp)), min: ext(-1), max: ext(1), est: temps.filter((e) => e.weather.src === 'forecast' && !e.weather.tempManual).length, descN: descs.length, desc: tally(descs.map((e) => e.weather.desc)) },
+    nap: { n: none.length + slept.length, slept: slept.length, avg: avg(slept.map((e) => minutes(e.nap))), none: none.length + slept.length ? none.length : null },
+    oski: has('oski'), jan: has('jan'),
+  };
+}
+
+/* ---------- Wetter (WMO-Codes) ---------- */
+const WMO = { 0: 'Sonnig', 1: 'Überwiegend sonnig', 2: 'Teils bewölkt', 3: 'Bedeckt', 45: 'Nebel', 48: 'Nebel mit Reif', 51: 'Leichter Nieselregen', 53: 'Nieselregen', 55: 'Starker Nieselregen', 56: 'Gefrierender Nieselregen', 57: 'Gefrierender Nieselregen', 61: 'Leichter Regen', 63: 'Regen', 65: 'Starker Regen', 66: 'Gefrierender Regen', 67: 'Gefrierender Regen', 71: 'Leichter Schneefall', 73: 'Schneefall', 75: 'Starker Schneefall', 77: 'Schneegriesel', 80: 'Leichte Regenschauer', 81: 'Regenschauer', 82: 'Heftige Regenschauer', 85: 'Schneeschauer', 86: 'Starke Schneeschauer', 95: 'Gewitter', 96: 'Gewitter mit Hagel', 99: 'Gewitter mit Hagel' };
+/** Liest genau den gefragten Tag aus der Open-Meteo-Antwort; fehlt er, kommt null zurück. */
+export function readWeather(json, date) {
+  const d = json?.daily, i = d?.time?.indexOf(date) ?? -1;
+  if (i < 0) return null;
+  const t = num(d.temperature_2m_mean?.[i], -90, 70), desc = WMO[d.weather_code?.[i]] || '';
+  return t === null && !desc ? null : { temp: t === null ? null : Math.round(t * 10) / 10, desc };
+}
+
+/* ---------- Herz aus 365 Feldern ---------- */
+export const HEART = (() => {
+  const inside = (x, y) => (x * x + y * y - 1) ** 3 - x * x * y ** 3 <= 0;
+  const c = [];
+  for (let r = -16; r <= 16; r++) for (let q = -16; q <= 16; q++) {
+    const x = q / 10, y = -r / 10 + 0.05;
+    let lo = 0.01, hi = 3;
+    for (let i = 0; i < 24; i++) { const s = (lo + hi) / 2; inside(x / s, y / s) ? (hi = s) : (lo = s); }
+    c.push({ q, r, s: hi });
+  }
+  const best = c.sort((a, b) => a.s - b.s).slice(0, 365).sort((a, b) => a.r - b.r || a.q - b.q);
+  const q0 = Math.min(...best.map((o) => o.q)), r0 = Math.min(...best.map((o) => o.r));
+  return best.map((o) => ({ x: o.q - q0, y: o.r - r0 }));
+})();
