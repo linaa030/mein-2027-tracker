@@ -59,14 +59,14 @@ export async function exportZip(entries, photos, onStep) {
     const { thumb, ...rest } = p; meta.push(rest);
     onStep?.(i + 1, photos.length);
   }
-  add('daten.json', new TextEncoder().encode(JSON.stringify({ app: 'Mein 2027 Tracker', version: 1, entries, photos: meta }, null, 1)));
+  add('daten.json', new TextEncoder().encode(JSON.stringify({ app: 'Mein 2027 Tracker', version: 2, entries, photos: meta }, null, 1)));
   const count = dir.length / 2, size = dir.reduce((a, b) => a + b.length, 0);
   return new Blob([...parts, ...dir, head(0x06054b50, 22, [[8, count, 2], [10, count, 2], [12, size, 4], [16, at, 4]])], { type: 'application/zip' });
 }
 
 /** Liest und prüft die Sicherung vollständig, bevor etwas geschrieben wird. */
 export async function readZip(file) {
-  const bad = () => new Error('Das ist keine gültige Sicherung von „Mein 2027 Tracker“.');
+  const bad = () => new Error('Das ist keine gültige Sicherung von „Mein 2027“.');
   const bytes = async (a, b) => new Uint8Array(await file.slice(a, b).arrayBuffer());
   if (file.size < 22) throw bad();
   const tail = await bytes(Math.max(0, file.size - 22), file.size), t = new DataView(tail.buffer);
@@ -88,7 +88,7 @@ export async function readZip(file) {
   let data; try { data = JSON.parse(new TextDecoder().decode(await read('daten.json'))); } catch (e) { throw e.message.startsWith('Die Sich') ? e : bad(); }
   if (data.app !== 'Mein 2027 Tracker' || !Array.isArray(data.entries) || !Array.isArray(data.photos)) throw bad();
   const entries = [...new Map(data.entries.filter((e) => isDay(e?.date)).map((e) => [e.date, normalize(e, e.date)])).values()];
-  const photos = data.photos.filter((p) => isDay(p?.date) && /^[\w-]{1,64}$/.test(p.id)).map((p) => ({ id: p.id, date: p.date, star: p.star === true, w: +p.w || 1, h: +p.h || 1, added: +p.added || 0 }));
+  const photos = data.photos.filter((p) => isDay(p?.date) && /^[\w-]{1,64}$/.test(p.id)).map((p) => ({ id: p.id, date: p.date, star: p.star === true, kind: p.kind === 'food' ? 'food' : 'family', w: +p.w || 1, h: +p.h || 1, added: +p.added || 0 }));
   for (const p of photos) { await read(`fotos/${p.date}_${p.id}.jpg`); await read(`vorschau/${p.id}.jpg`); }
   return { entries, photos, read };
 }

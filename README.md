@@ -1,4 +1,4 @@
-# Mein 2027 Tracker
+# Mein 2027
 
 Web-App fürs iPhone ohne Konto, ohne Werbung, ohne Server-Daten. Die Dateien müssen einmal unter einer https-Adresse liegen; danach läuft die App offline.
 
