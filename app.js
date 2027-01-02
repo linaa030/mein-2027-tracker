@@ -440,6 +440,8 @@ function trackerList() {
 let listBack = 'mehr';
 const allOrder = () => [...arranged(TRACKERS), ...arranged(WEEKLY)].map((t) => t.id);
 function redrawList(focus) { const y = scrollY; saveSettings(); route(); scrollTo(0, y); const f = focus && $(focus); if (f && !f.disabled) f.focus({ preventScroll: true }); }
+/** Kein Zoomen mit zwei Fingern: Safari beachtet die Angabe im viewport nicht immer. */
+for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, (ev) => ev.preventDefault(), { passive: false });
 /** Ziehen am Griff: Die gezogene Zeile bleibt im Dokument, nur ihre Nachbarn wechseln die Seite, sonst bricht iOS die Berührung ab. */
 let drag = null;
 document.addEventListener('pointerdown', (ev) => {
