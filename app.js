@@ -15,6 +15,11 @@ const TRACKERS = [
   { id: 'family', name: 'Family Time' }, { id: 'weather', name: 'Wetter' },
 ];
 
+/** Kommen nur sonntags dazu. */
+const WEEKLY = [{ id: 'song', name: 'Song der Woche' }, { id: 'favday', name: 'Lieblingstag der Woche' }, { id: 'quote', name: 'Podcast-Zitat' }];
+const trackersOn = (date) => (C.isSunday(date) ? [...TRACKERS, ...WEEKLY] : TRACKERS);
+const isWeekly = (id) => WEEKLY.some((t) => t.id === id);
+
 const entries = new Map(), photos = new Map(), urls = new Map();
 let settings = { id: 'app' }, draft = null, dirty = false, compare = false, wx = { busy: false, msg: '', bad: false }, tempText = '', addDate = null, addKind = 'family', recipeOpen = false, shownDay = C.today(), tried = null;
 
@@ -86,6 +91,7 @@ document.addEventListener('visibilitychange', () => {
 /* ---------- Abschnitte ---------- */
 const stepper = (id, v, label, unit, typed, max) => `<div class="step" role="group" aria-label="${label}"><button data-step="${id}" data-d="-1" aria-label="${label} weniger">${icon('minus')}</button>${typed ? `<input id="n-${id}" data-num="${id}" data-max="${max}" inputmode="numeric" maxlength="${String(max).length}" value="${v ?? ''}" placeholder="–" aria-label="${label}">` : `<output id="n-${id}">${v ?? '–'}</output>`}<button data-step="${id}" data-d="1" aria-label="${label} mehr">${icon('plus')}</button>${unit ? `<span class="u">${unit}</span>` : ''}<button class="clr" data-clear="${id}" aria-label="${label} zurücksetzen" ${v === null ? 'hidden' : ''}>${icon('x')}</button></div>`;
 /** Stunden und Minuten als ein gemeinsamer Regler; beide Zahlen lassen sich auch eintippen. */
+const field = (f, v, label, attr = '') => `<label class="f" for="t-${f}">${label}</label><input class="txt" id="t-${f}" data-text="${f}" autocomplete="off" value="${esc(v)}" ${attr}>`;
 const duration = (id, o, maxH) => `<div class="dh"><span>Dauer</span><button class="clr" data-cleardur="${id}" aria-label="Dauer zurücksetzen" ${o.h === null && o.m === null ? 'hidden' : ''}>${icon('x')}</button></div><div class="dur" role="group" aria-label="Dauer">${[['h', 'Stunden', 'Std.', maxH], ['m', 'Minuten', 'Min.', 59]].map(([k, l, u, mx]) => `<div><button data-step="${id}.${k}" data-d="-1" aria-label="${l} weniger">${icon('minus')}</button><label><input id="n-${id}.${k}" data-num="${id}.${k}" data-max="${mx}" inputmode="numeric" maxlength="2" value="${o[k] ?? ''}" placeholder="–" aria-label="${l}"><small>${u}</small></label><button data-step="${id}.${k}" data-d="1" aria-label="${l} mehr">${icon('plus')}</button></div>`).join('')}</div>`;
 const area = (f, v, label) => `<textarea id="t-${f}" data-text="${f}" aria-label="${label}" rows="3">${esc(v)}</textarea>`;
 const starBtn = (f, on) => `<button class="star" data-star="${f}" aria-pressed="${on}" aria-label="Lieblingsmoment">${icon('star')}</button>`;
@@ -114,10 +120,15 @@ const SEC = {
   nap: (d) => `${d.nap.none ? '' : duration('nap', d.nap, 5)}${opt('data-act="nonap"', d.nap.none, 'Kein Mittagsschlaf', 'checkbox')}`,
   family: (d) => `${area('family', d.family, 'Family Time')}${plainPics(d.date, 'family')}${addPhoto(d.date, 'family')}`,
 };
+Object.assign(SEC, {
+  song: ({ song: s }) => field('song.title', s.title, 'Titel') + field('song.artist', s.artist, 'Interpret') + field('song.year', s.year, 'Erscheinungsjahr', 'inputmode="numeric" maxlength="4"'),
+  favday: (d) => `<div class="week" role="radiogroup" aria-label="Lieblingstag">${C.WEEK.map((w, i) => `<button role="radio" aria-checked="${d.favday === i}" data-fav="${i}" aria-label="${w}">${w.slice(0, 2)}</button>`).join('')}</div>`,
+  quote: ({ quote: q }) => `<label class="f" for="t-quote.text">Zitat</label>${area('quote.text', q.text, 'Zitat')}${field('quote.who', q.who, 'Wer hat’s gesagt?')}${field('quote.podcast', q.podcast, 'Podcast')}${field('quote.title', q.title, 'Titel der Folge')}${field('quote.minute', q.minute, 'Minute')}`,
+});
 const starField = { family: 'familyStar' };
-const secInner = (t) => `<h2><b>${TRACKERS.indexOf(t) + 1}.</b> ${esc(t.name)}${starField[t.id] ? starBtn(t.id, draft[starField[t.id]]) : ''}</h2>${SEC[t.id](draft)}`;
+const secInner = (t) => `<h2><b>${trackersOn(draft.date).indexOf(t) + 1}.</b> ${esc(t.name)}${starField[t.id] ? starBtn(t.id, draft[starField[t.id]]) : ''}</h2>${SEC[t.id](draft)}`;
 const section = (t) => `<section id="s-${t.id}">${secInner(t)}</section>`;
-function redraw(id) { const el = $('#s-' + id); if (el && draft) { el.innerHTML = secInner(TRACKERS.find((t) => t.id === id)); fit(el); } }
+function redraw(id) { const el = $('#s-' + id); if (el && draft) { el.innerHTML = secInner(trackersOn(draft.date).find((t) => t.id === id)); fit(el); } }
 const fit = (r = document) => $$('textarea', r).forEach((t) => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; });
 const picBtn = (p, cls = '') => `<button class="${cls}" data-photo="${p.id}" aria-label="Foto vom ${C.fmtDay(p.date)}"><img src="${thumb(p)}" alt="" loading="lazy">${p.star ? `<span class="s">${icon('star')}</span>` : ''}</button>`;
 const kindOf = (p) => (['food', 'selfcare'].includes(p.kind) ? p.kind : 'family');
@@ -128,9 +139,9 @@ const addPhoto = (d, kind) => `<div class="adds"><button class="link" data-act="
 const SAVE = '<div class="save"><button class="go" data-act="save">Tagesdaten speichern</button></div>';
 
 const nav = (href, dir, label) => (href ? `<a href="#${href}" aria-label="${label}">${icon(dir)}</a>` : `<span class="no">${icon(dir)}</span>`);
-function dayBar(title, date, prefix) {
-  const t = C.today(), pv = C.shift(date, -1), nx = C.shift(date, 1);
-  return `<header class="bar">${nav(pv && prefix + pv, 'left', 'Vorheriger Tag')}<div><h1>${esc(title)}</h1><label>${C.WEEKDAYS[C.weekday(date)]}, ${C.fmtDay(date)}<input type="date" id="jump" data-prefix="${prefix}" min="${C.DAYS[0]}" max="${t}" value="${date}" aria-label="Tag wählen"></label></div>${nav(nx && nx <= t && prefix + nx, 'right', 'Nächster Tag')}</header>`;
+function dayBar(title, date, prefix, by = 1) {
+  const t = C.today(), pv = C.shift(date, -by), nx = C.shift(date, by);
+  return `<header class="bar">${nav(pv && prefix + pv, 'left', by > 1 ? 'Vorherige Woche' : 'Vorheriger Tag')}<div><h1>${esc(title)}</h1><label>${C.WEEKDAYS[C.weekday(date)]}, ${C.fmtDay(date)}<input type="date" id="jump" data-prefix="${prefix}" min="${C.DAYS[0]}" max="${t}" value="${date}" aria-label="Tag wählen"></label></div>${nav(nx && nx <= t && prefix + nx, 'right', by > 1 ? 'Nächste Woche' : 'Nächster Tag')}</header>`;
 }
 
 /* ---------- Seiten ---------- */
@@ -141,20 +152,22 @@ function yearHeart() {
 function home() {
   const t = C.today(), e = entries.get(t), n = [...entries.values()].filter(C.byHand).length, mNow = C.monthOf(t);
   const old = n > 6 && (!settings.backup || Date.now() - settings.backup > 30 * 864e5);
+  const tile = (x) => `<a href="#tracker-${x.id}-${t}"><span class="dot">${icon(x.id)}</span><span>${esc(x.name).replace('Kopfschmerzen', 'Kopf&shy;schmerzen')}</span>${e && C.filled[x.id](e) ? `<span class="ok" role="img" aria-label="heute erfasst">${icon('check')}</span>` : ''}</a>`;
   return `<section class="hero full"><a class="gear" href="#mehr" aria-label="Einstellungen">${icon('gear')}</a><h1>Mein 2027</h1>${yearHeart()}<p>${n ? `${n} von 365 Tagen festgehalten` : 'Jeder Tag färbt ein Feld'}</p><a class="go" href="#tag-${t}">Check-in für heute, ${C.fmtDay(t)}</a></section>
   ${old ? `<a class="wide" style="margin:0 0 22px" href="#mehr">${icon('refresh')}Zeit für eine Sicherung${icon('right')}</a>` : ''}
-  <section class="blk"><h2>Tracker</h2><div class="tiles">${TRACKERS.map((x) => `<a href="#tracker-${x.id}-${t}"><span class="dot">${icon(x.id)}</span><span>${esc(x.name).replace('Kopfschmerzen', 'Kopf&shy;schmerzen')}</span>${e && C.filled[x.id](e) ? `<span class="ok" role="img" aria-label="heute erfasst">${icon('check')}</span>` : ''}</a>`).join('')}</div></section>
+  <section class="blk"><h2>Tracker</h2><div class="tiles">${TRACKERS.map(tile).join('')}</div></section>
+  ${C.isSunday(t) ? `<section class="blk"><h2>Deine Woche</h2><div class="tiles wk">${WEEKLY.map(tile).join('')}</div></section>` : ''}
   <section class="blk"><h2>Monate</h2><div class="months">${C.MONTHS.map((m, i) => { const c = monthEntries(i + 1).filter(C.byHand).length; return `<a href="#monat-${i + 1}" class="${i + 1 === mNow ? 'now' : ''}" aria-label="${m}, ${c} erfasste Tage">${m.length > 5 ? m.slice(0, 3) + '.' : m}<small>${c || '–'}</small></a>`; }).join('')}</div></section>
   <section class="blk"><h2>Rückblick</h2><a class="wide" href="#jahr">${icon('year')}Jahresübersicht 2027${icon('right')}</a><a class="wide" href="#collage">${icon('photo')}Fotocollage${icon('right')}</a></section>`;
 }
 function checkin(date) {
   openDay(date);
-  return dayBar('Check-in', date, 'tag-') + `<div class="card">${TRACKERS.map(section).join('')}</div>${SAVE}`;
+  return dayBar('Check-in', date, 'tag-') + `<div class="card">${trackersOn(date).map(section).join('')}</div>${SAVE}`;
 }
 function tracker(id, date) {
   openDay(date);
-  const i = TRACKERS.findIndex((t) => t.id === id), t = TRACKERS[i], N = TRACKERS.length, p = TRACKERS[(i + N - 1) % N], n = TRACKERS[(i + 1) % N];
-  return dayBar(C.fmtDay(date) === C.fmtDay(C.today()) ? 'Heute' : 'Rückschau', date, `tracker-${id}-`) + `<div class="card">${section(t)}</div>${SAVE}
+  const L = trackersOn(date), i = L.findIndex((t) => t.id === id), t = L[i], N = L.length, p = L[(i + N - 1) % N], n = L[(i + 1) % N];
+  return dayBar(C.fmtDay(date) === C.fmtDay(C.today()) ? 'Heute' : 'Rückschau', date, `tracker-${id}-`, isWeekly(id) ? 7 : 1) + `<div class="card">${section(t)}</div>${SAVE}
   <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><a class="link" href="#tracker-${p.id}-${date}">${icon('left')}${esc(p.name)}</a><a class="link" style="text-align:right" href="#tracker-${n.id}-${date}">${esc(n.name)}${icon('right')}</a></div>`;
 }
 
@@ -207,6 +220,15 @@ const cell = (k, text) => { const m = C.moodById[entries.get(k)?.mood]; return `
 /** Tagessäulen mit einem Wert je Tag; Lücken bleiben leer. */
 const daily = (title, ks, ax, val, fmt, color) => columns(title, ks.map((k, i) => { const e = entries.get(k), v = e ? val(e) : null; return { ax: ax(i), tip: `${C.fmtDay(k)}: ${v === null ? 'nicht erfasst' : fmt(v)}`, parts: v ? [{ v, color }] : [] }; }), true);
 
+const weeks = (n) => (n === 1 ? 'aus 1 Woche' : `aus ${n} Wochen`);
+const join = (...a) => a.filter(Boolean).map(esc).join(', ');
+const songLi = ({ date, song: s }) => `<li>${dlink(date)}<span class="t">${esc(s.title || 'Ohne Titel')}${s.artist || s.year ? `<em>${join(s.artist, s.year)}</em>` : ''}</span></li>`;
+const quoteLi = ({ date, quote: q }) => `<li>${dlink(date)}<span class="t">${q.text ? `„${esc(q.text)}“` : ''}<em>${join(q.who, q.podcast, q.title, q.minute && `Minute ${q.minute}`)}</em></span></li>`;
+/** Wochenrückblick für Monat und Jahr; ohne Einträge erscheint nichts. */
+const weekly = (s, yr) => (s.songs.length ? card(yr ? 'Songs des Jahres' : 'Songs der Woche', more(s.songs.map(songLi), 12, 'Weitere Songs')) : '')
+  + (s.fav.n ? card('Lieblingstage', (yr ? hbars(s.fav.by, Math.max(...s.fav.by.map((b) => b.count))) : `<ul class="l">${s.fav.list.map((e) => `<li>${dlink(e.date)}<span class="t">${C.WEEK[e.favday]}</span></li>`).join('')}</ul>`) + `<p class="msg">${weeks(s.fav.n)}</p>`) : '')
+  + (s.quotes.length ? card('Podcast-Zitate', more(s.quotes.map(quoteLi), 8, 'Weitere Zitate')) : '');
+
 function month(m) {
   const list = monthEntries(m), s = C.stats(list), ks = C.DAYS.filter((k) => C.monthOf(k) === m), cmp = compare && m > 1;
   const N = numbers(s, cmp && C.stats(monthEntries(m - 1)), C.MONTHS[m - 2]), ax = (i) => ([1, 8, 15, 22, 29].includes(i + 1) ? i + 1 + '.' : '');
@@ -221,7 +243,7 @@ function month(m) {
   ${card('Essen', N.meal + (s.meal.n ? `<div style="height:14px"></div>` + more(s.meal.list.map((e) => `<li>${dlink(e.date)}<span class="t">${esc(e.meal || e.mealHow || 'Rezept')}${e.meal && e.mealHow ? `<em>${e.mealHow}</em>` : ''}</span></li>`), 7, 'Weitere Mahlzeiten') : ''))}
   ${s.recipes.length ? card('Rezepte', `<ul class="l">${s.recipes.map(recipe).join('')}</ul>`) : ''}
   ${card('Oskar Nap', N.nap + (s.nap.n ? columns('Dauer je Tag', ks.map((k, i) => { const e = entries.get(k), v = e && !e.nap.none ? C.minutes(e.nap) : null; return { ax: ax(i), tip: `${C.fmtDay(k)}: ${v ? C.dur(v) : e?.nap.none ? 'kein Mittagsschlaf' : 'nicht erfasst'}`, parts: v ? [{ v, color: '#A56BC6' }] : [] }; }), true) : ''))}
-  ${card('Me Time', careList(s))}${card('Family Time', highlights(s.family, 'family'))}
+  ${card('Me Time', careList(s))}${card('Family Time', highlights(s.family, 'family'))}${weekly(s)}
   ${card('Wetter', N.weather + line('Temperatur im Verlauf', temps, ks.length, ['1.', ks.length + '.']))}
   ${card('Fotocollage', pics.length ? mosaic(pics) : none('Noch keine Fotos.'))}`;
 }
@@ -236,7 +258,7 @@ function year() {
   ${card('Kopfschmerzen', N.head + (s.head.n ? columns('Kopfschmerztage je Monat', ms.map((o, i) => ({ ax: ini[i], lab: o.s.head.days ?? '', tip: `${o.n}: ${o.s.head.days === null ? 'nicht erfasst' : `${o.s.head.days} ${on(o.s.head.n)}`}`, parts: o.s.head.days ? [{ v: o.s.head.days, color: '#E5701A' }] : [] }))) : ''))}
   ${card('Kacki', N.poop)}
   ${card('Trinken', N.water + (s.water.sum ? columns('Ø Liter am Tag je Monat', ms.map((o, i) => ({ ax: ini[i], lab: o.s.water.avg === null ? '' : C.de(o.s.water.avg / 1000), tip: `${o.n}: ${o.s.water.avg === null ? 'nicht erfasst' : `${C.liter(o.s.water.avg)} (${on(o.s.water.n)})`}`, parts: o.s.water.avg ? [{ v: o.s.water.avg, color: '#2A9BD0' }] : [] }))) : ''))}
-  ${card('Me Time', careList(s))}${card('Family Time', highlights(s.family, 'family'))}
+  ${card('Me Time', careList(s))}${card('Family Time', highlights(s.family, 'family'))}${weekly(s, true)}
   ${card('Fotocollage', pics.length ? mosaic(pics) + `<a class="link" href="#collage">Alle Fotos ansehen${icon('right')}</a>` : none('Noch keine Fotos.'))}
   ${card('Essen', N.meal + (s.meal.top.length ? `<div class="ch"><h3>Am häufigsten gegessen</h3><ul class="l">${s.meal.top.slice(0, 8).map((t) => `<li><span class="t">${esc(t.text)}</span><b>${t.count}×</b></li>`).join('')}</ul></div>` : ''))}
   ${s.recipes.length ? card('Meine Rezepte', more(s.recipes.map(recipe), 15, 'Weitere Rezepte')) : ''}
@@ -264,7 +286,7 @@ function route() {
   const h = location.hash.slice(1), t = C.today(); let m, html, cur = 'start';
   const okDay = (d) => C.isDay(d) && d <= t;
   if ((m = h.match(/^tag-(\d{4}-\d\d-\d\d)$/)) && okDay(m[1])) { html = checkin(m[1]); cur = 'tag'; }
-  else if ((m = h.match(/^tracker-([a-z]+)-(\d{4}-\d\d-\d\d)$/)) && okDay(m[2]) && SEC[m[1]]) { html = tracker(m[1], m[2]); cur = 'tag'; }
+  else if ((m = h.match(/^tracker-([a-z]+)-(\d{4}-\d\d-\d\d)$/)) && okDay(m[2]) && trackersOn(m[2]).some((x) => x.id === m[1])) { html = tracker(m[1], m[2]); cur = 'tag'; }
   else {
     flush(); draft = null;
     if ((m = h.match(/^monat-(\d+)$/)) && m[1] >= 1 && m[1] <= 12) { html = month(+m[1]); cur = 'monat'; }
@@ -312,7 +334,7 @@ function setTemp(text) {
 }
 document.addEventListener('change', (ev) => {
   const e = ev.target;
-  if (e.id === 'jump' && C.isDay(e.value) && e.value <= C.today()) go(e.dataset.prefix + e.value);
+  if (e.id === 'jump' && C.isDay(e.value) && e.value <= C.today()) { const px = e.dataset.prefix, d = isWeekly(px.split('-')[1]) ? C.sundayFor(e.value, C.today()) : e.value; if (d) go(px + d); }
   if (e.id === 'remind') { settings.remind = e.value; saveSettings(); }
   if (e.id === 'pick') { addPhotos([...e.files]); e.value = ''; }
   if (e.id === 'restore') { const f = e.files[0]; e.value = ''; if (f) restore(f); }
@@ -336,6 +358,7 @@ document.addEventListener('click', async (ev) => {
     if (d.mood) { put('mood', draft.mood === d.mood ? null : d.mood); return redraw('mood'); }
     if (d.has) { const v = d.has === '1'; put('head.has', draft.head.has === v ? null : v); return redraw('head'); }
     if (d.q) { put('sleep.q10', draft.sleep.q10 === +d.q ? null : +d.q); return redraw('sleep'); }
+    if (d.fav) { put('favday', draft.favday === +d.fav ? null : +d.fav); return redraw('favday'); }
     if (d.level) { put('head.level', draft.head.level === +d.level ? null : +d.level); return redraw('head'); }
     if (d.pain) { const t = draft.head.types; put('head.types', t.includes(d.pain) ? t.filter((x) => x !== d.pain) : [...t, d.pain]); return redraw('head'); }
     if (d.how) { put('mealHow', draft.mealHow === d.how ? null : d.how); return redraw('meal'); }

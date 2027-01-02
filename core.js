@@ -13,6 +13,10 @@ export const localKey = (d = new Date()) => `${d.getFullYear()}-${p2(d.getMonth(
 export const today = () => { const t = localKey(); return t < DAYS[0] ? DAYS[0] : t > DAYS[364] ? DAYS[364] : t; };
 export const shift = (k, n) => DAYS[DAYS.indexOf(k) + n];
 export const weekday = (k) => new Date(k + 'T00:00:00Z').getUTCDay();
+export const WEEK = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
+export const isSunday = (k) => weekday(k) === 0;
+/** Letzter Sonntag bis einschließlich t, der zur Woche von k gehört (sonst der davor). */
+export const sundayFor = (k, t) => { const s = shift(k, (7 - weekday(k)) % 7); return s && s <= t ? s : shift(k, -weekday(k)); };
 export const monthOf = (k) => +k.slice(5, 7);
 export const fmtDay = (k) => `${+k.slice(8)}. ${MONTHS[monthOf(k) - 1]}`;
 export const fmtShort = (k) => `${+k.slice(8)}.${monthOf(k)}.`;
@@ -39,7 +43,7 @@ const num = (v, lo, hi) => (typeof v === 'number' && isFinite(v) && v >= lo && v
 
 /** Bringt jeden Eintrag (neu, geladen oder importiert) in eine gültige Form. Fehlendes bleibt null. */
 export function normalize(e, date) {
-  const h = e?.head || {}, n = e?.nap || {}, w = e?.weather || {}, sl = e?.sleep || {};
+  const h = e?.head || {}, n = e?.nap || {}, w = e?.weather || {}, sl = e?.sleep || {}, so = e?.song || {}, qu = e?.quote || {};
   // Frühere Fassungen: Schlafqualität ging von 1 bis 5 (q), Family hatte ein zweites Feld, „Oski Memories“ und „Jan & Me“ gehören jetzt zu Family.
   const old = typeof e?.family !== 'string';
   return {
@@ -64,6 +68,10 @@ export function normalize(e, date) {
     nap: { none: n.none === true, h: int(n.h, 0, 5), m: int(n.m, 0, 59) },
     family: (old ? [str(e?.oski), str(e?.jan)] : [e.family, str(e?.familyBest)]).filter(Boolean).join('\n'),
     familyStar: e?.familyStar === true || (old && (e?.oskiStar === true || e?.janStar === true)),
+    // Wochenrückblick, gehört immer zum Sonntag; favday: 0 = Montag bis 6 = Sonntag
+    song: { title: str(so.title), artist: str(so.artist), year: str(so.year) },
+    favday: int(e?.favday, 0, 6),
+    quote: { text: str(qu.text), podcast: str(qu.podcast), title: str(qu.title), who: str(qu.who), minute: str(qu.minute) },
     updatedAt: num(e?.updatedAt, 0, 1e15) ?? 0,
   };
 }
@@ -71,6 +79,7 @@ export function normalize(e, date) {
 export function tidy(d) {
   const e = normalize(structuredClone(d), d.date);
   for (const f of ['selfcare', 'meal', 'recipe', 'family']) e[f] = e[f].trim();
+  for (const g of ['song', 'quote']) for (const f in e[g]) e[g][f] = e[g][f].trim();
   e.head.note = e.head.note.trim(); e.weather.desc = e.weather.desc.trim();
   if (e.head.has !== true) Object.assign(e.head, { level: null, h: null, m: null, types: [], note: '' });
   if (e.nap.none) e.nap.h = e.nap.m = null;
@@ -83,6 +92,7 @@ export const filled = {
   head: (e) => e.head.has !== null, selfcare: (e) => !!e.selfcare, meal: (e) => !!(e.meal || e.mealHow || e.recipe),
   weather: (e) => e.weather.temp !== null || !!e.weather.desc,
   nap: (e) => e.nap.none || e.nap.h !== null || e.nap.m !== null, family: (e) => !!e.family,
+  song: (e) => Object.values(e.song).some(Boolean), favday: (e) => e.favday !== null, quote: (e) => Object.values(e.quote).some(Boolean),
 };
 export const isEmpty = (e) => !Object.values(filled).some((f) => f(e)) && !e.weather.tempManual && !e.weather.descManual;
 /** Selbst etwas eingetragen? Automatisches Wetter allein zählt nicht als erfasster Tag. */
@@ -136,6 +146,7 @@ export function stats(list) {
     nap: { n: none.length + slept.length, slept: slept.length, avg: avg(slept.map((e) => minutes(e.nap))), none: none.length + slept.length ? none.length : null },
     sleep: { n: has('sleep').length, durN: lain.length, dur: avg(lain.map((e) => minutes(e.sleep))), qN: rated.length, q: avg(rated.map((e) => e.sleep.q10)) },
     water: { n: water.length, avg: avg(water.map((e) => e.water)), sum: water.length ? water.reduce((a, e) => a + e.water, 0) : null },
+    songs: has('song'), quotes: has('quote'), fav: { n: has('favday').length, list: has('favday'), by: WEEK.map((name, i) => ({ name, count: has('favday').filter((e) => e.favday === i).length })) },
     recipes: L.filter((e) => e.recipe), family: has('family'),
   };
 }

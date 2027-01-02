@@ -1,5 +1,8 @@
 // Icons: Lucide (ISC-Lizenz)
 export const ICONS = {
+  quote: `<path d="M12 17v4" /> <path d="M18 11a6 6 0 0 0-3-5.197" /> <path d="M2 11a10 10 0 0 1 5-8.662" /> <path d="M22 11a10 10 0 0 0-5-8.662" /> <path d="M6 11a6 6 0 0 1 3-5.197" /> <path d="M9 21h6" /> <rect x="10" y="9" width="4" height="8" rx="2" />`,
+  favday: `<path d="M12.127 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5.125" /> <path d="M14.62 17.8A2.25 2.25 0 1 1 18 14.836a2.25 2.25 0 1 1 3.38 2.966l-2.626 2.856a.998.998 0 0 1-1.507 0z" /> <path d="M16 2v3" /> <path d="M3 9h18" /> <path d="M8 2v3" />`,
+  song: `<path d="M21 16V3a1 1 0 0 0-1.28-.96l-10 2.917a1 1 0 0 0-.72.96V19" /> <circle cx="18" cy="16" r="3" /> <circle cx="6" cy="19" r="3" />`,
   family: `<path d="M14 21a6 6 0 0 0-12 0" /> <path d="M22 17a6 6 0 0 0-6-6 4 4 0 1 0-3.2-6.4" /> <circle cx="8" cy="11" r="4" />`,
   water: `<path d="M5.116 4.104A1 1 0 0 1 6.11 3h11.78a1 1 0 0 1 .994 1.105L17.19 20.21A2 2 0 0 1 15.2 22H8.8a2 2 0 0 1-2-1.79z" /> <path d="M6 12a5 5 0 0 1 6 0 5 5 0 0 0 6 0" />`,
   sleep: `<path d="M2 4v16" /> <path d="M2 8h18a2 2 0 0 1 2 2v10" /> <path d="M2 17h20" /> <path d="M6 8v9" />`,

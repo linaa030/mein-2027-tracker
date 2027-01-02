@@ -94,6 +94,15 @@ export async function makeBook({ entries, photos, full, onStep }) {
   await sub('Kacki'); await nums([[s.poop.sum, 'gesamt', base(s.poop.n)]]);
   if (s.care.items.length) { await page('Me Time'); for (const i of s.care.items.slice(0, 60)) await para(i.count > 1 ? `${i.text}  ${i.count}×` : i.text); y += 10; await para(base(s.care.n), SOFT, 600, 26); }
   if (s.family.length) { await page('Family Time'); await moments(s.family, 'family', 'familyStar'); }
+  if (s.songs.length || s.fav.n) {
+    await page('Meine Wochen');
+    if (s.songs.length) { await sub('Songs der Woche'); for (const e of s.songs) { await para(`${C.fmtShort(e.date)}  ${[e.song.title || 'Ohne Titel', e.song.artist, e.song.year].filter(Boolean).join(', ')}`, INK, 600, 30); y += 6; } }
+    if (s.fav.n) { await sub('Lieblingstage'); await para(s.fav.by.filter((b) => b.count).sort((a, b) => b.count - a.count).map((b) => `${b.name} ${b.count}×`).join(', '), INK, 600, 30); await para(s.fav.n === 1 ? 'aus 1 Woche' : `aus ${s.fav.n} Wochen`, SOFT, 600, 26); }
+  }
+  if (s.quotes.length) {
+    await page('Podcast-Zitate');
+    for (const { date, quote: q } of s.quotes) { await room(110); font(700, 28); text(C.fmtDay(date), M, y, HOT); y += 44; if (q.text) await para(`„${q.text}“`); await para([q.who, q.podcast, q.title, q.minute && `Minute ${q.minute}`].filter(Boolean).join(', '), SOFT, 600, 27); y += 30; }
+  }
   if (s.recipes.length) { await page('Meine Rezepte'); await moments(s.recipes, 'recipe', ''); }
 
   const slots = [[[M, 210, W - 2 * M, 760], [M, 990, 500, 600], [M + 520, 990, 500, 600]], [[M, 210, 500, 620], [M + 520, 210, 500, 620], [M, 850, W - 2 * M, 740]]];
