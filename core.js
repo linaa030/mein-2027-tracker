@@ -41,9 +41,11 @@ export const MOODS = [
   { id: 'traurig', name: 'Traurig', color: '#A4B6F4' },
 ];
 /** Farbe der Balken und Linien je Tracker, aus den Stimmungsfarben */
-export const PASTEL = { rating: '#F4D2A5', sleep: '#A4B6F4', head: '#F4A6A4', cycle: '#F4A4E9', water: '#A5DDF4', nap: '#D0A5F4', weather: '#A4B6F4', sport: '#D8F5A5', yt: '#F4A6A4', tw: '#D0A5F4', friends: '#F4A4E9', spend: '#F5EFA5', stress: '#F4A6A4', tops: '#A4B6F4', favday: '#F4D2A5' };
+export const PASTEL = { rating: '#F4D2A5', sleep: '#A4B6F4', meal: '#F4D2A5', head: '#F4A6A4', cycle: '#F4A4E9', water: '#A5DDF4', nap: '#D0A5F4', weather: '#A4B6F4', sport: '#D8F5A5', yt: '#F4A6A4', tw: '#D0A5F4', friends: '#F4A4E9', spend: '#F5EFA5', stress: '#F4A6A4', tops: '#A4B6F4', favday: '#F4D2A5' };
 export const moodById = Object.fromEntries(MOODS.map((m) => [m.id, m]));
 export const MEALS = ['Selbst gekocht', 'Bestellt', 'Auswärts gegessen'];
+/** So heißen sie in der Statistik */
+const MEAL_STAT = ['Zu Hause', 'Bestellt', 'Essen gegangen'];
 export const FLOWS = ['Schmier', 'Leicht', 'Mittel', 'Stark'];
 export const SYMPTOMS = ['Krämpfe', 'Rückenschmerzen', 'Blähungen', 'Brustspannen', 'Heißhunger', 'Pickel', 'Gereizt', 'Erschöpft'];
 export const PAINS = ['Migräne', 'Druck', 'Stechen', 'Spannung'];
@@ -249,7 +251,7 @@ export function stats(list) {
     poop: { n: poop.length, sum: poop.length ? poop.reduce((a, e) => a + e.poop, 0) : null },
     head: { n: head.length, days: head.length ? pain.length : null, level: avg(lev.map((e) => e.head.level)), levelN: lev.length, dur: avg(pd.map((e) => minutes(e.head))), durN: pd.length, types: tally(pain.flatMap((e) => e.head.types)) },
     care: { n: care.length, items: tally(care.flatMap((e) => e.selfcare.split(/[\n,;]+/))) },
-    meal: { n: meal.length, howN: how.length, how: MEALS.map((m) => ({ name: m, count: how.filter((e) => e.mealHow === m).length })), list: meal, top: tally(meal.map((e) => e.meal)) },
+    meal: { n: meal.length, howN: how.length, how: MEALS.map((m, i) => ({ name: MEAL_STAT[i], count: how.filter((e) => e.mealHow === m).length })), list: meal, textN: meal.filter((e) => e.meal).length, top: tally(meal.flatMap((e) => e.meal.split(/[\n,;+]+/))) },
     weather: { n: temps.length, avg: avg(temps.map((e) => e.weather.temp)), min: ext(-1), max: ext(1), descN: descs.length, desc: tally(descs.map((e) => e.weather.desc)) },
     nap: { n: none.length + slept.length, slept: slept.length, avg: avg(slept.map((e) => minutes(e.nap))), none: none.length + slept.length ? none.length : null },
     sleep: { n: has('sleep').length, durN: lain.length, dur: avg(lain.map((e) => minutes(e.sleep))), qN: rated.length, q: avg(rated.map((e) => e.sleep.q10)) },
