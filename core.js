@@ -167,7 +167,9 @@ export function cycles(list, { start, len } = {}, now = today()) {
   const L = periods.map((p) => p.cycle).filter((n) => n >= 15 && n <= 60), D = periods.filter((p) => p.days && !p.open).map((p) => p.days);
   const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null), last = periods.at(-1), per = mean(D);
   const each = L.length ? Math.round(mean(L.slice(-6))) : len || null, next = last && each ? addDays(last.start, each) : null;
-  return { periods, len: mean(L), lenN: L.length, min: Math.min(...L), max: Math.max(...L), dur: per, durN: D.length, next, nextDays: Math.max(1, Math.round(per || 1)) };
+  // Eisprung: grob 14 Tage vor der nächsten Periode; erst ab zwei eigenen Zyklen und nicht, wenn die Periode überfällig ist.
+  const egg = L.length >= 2 && each >= 20 && next >= now ? addDays(next, -14) : null;
+  return { egg, periods, len: mean(L), lenN: L.length, min: Math.min(...L), max: Math.max(...L), dur: per, durN: D.length, next, nextDays: Math.max(1, Math.round(per || 1)) };
 }
 /** Der wievielte Zyklustag ist k? */
 export function cycleDay(c, k) { const p = c.periods.filter((x) => x.start <= k).at(-1), n = p ? gap(p.start, k) + 1 : null; return n && n <= 60 ? n : null; }
