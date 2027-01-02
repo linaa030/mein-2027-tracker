@@ -143,7 +143,7 @@ Object.assign(SEC, {
   tw: watch('tw', 'Twitch', (p, x) => duration(p, x, 24)),
 });
 const starField = { family: 'familyStar' };
-const secInner = (t) => `<h2><b>${trackersOn(draft.date).indexOf(t) + 1}.</b> ${esc(t.name)}${starField[t.id] ? starBtn(t.id, draft[starField[t.id]]) : ''}</h2>${SEC[t.id](draft)}`;
+const secInner = (t) => `<h2>${esc(t.name)}${starField[t.id] ? starBtn(t.id, draft[starField[t.id]]) : ''}</h2>${SEC[t.id](draft)}`;
 const section = (t) => `<section id="s-${t.id}">${secInner(t)}</section>`;
 function redraw(id) { const el = $('#s-' + id); if (el && draft) { el.innerHTML = secInner(trackersOn(draft.date).find((t) => t.id === id)); fit(el); } }
 const fit = (r = document) => $$('textarea', r).forEach((t) => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; });
@@ -179,7 +179,7 @@ function home() {
 }
 function checkin(date) {
   openDay(date);
-  return dayBar('Check-in', date, 'tag-') + `<div class="card">${trackersOn(date).map(section).join('')}</div>${SAVE}`;
+  return dayBar('Check-in', date, 'tag-') + `${trackersOn(date).map((t) => `<div class="card">${section(t)}</div>`).join('')}${SAVE}`;
 }
 function tracker(id, date) {
   openDay(date);
