@@ -1,8 +1,7 @@
 @font-face{font-family:Nunito;src:url(nunito.woff2) format("woff2");font-weight:200 1000;font-display:swap}
 @font-face{font-family:Fredoka;src:url(fredoka.woff2) format("woff2");font-weight:300 700;font-display:swap}
 :root{color-scheme:light dark;
---bg:light-dark(#ffe9ee,#1d1024);--card:light-dark(#fff,#2b1a35);--ink:light-dark(#36203f,#f8ecf4);--soft:light-dark(#735d7b,#c3aecb);
---line:light-dark(#efe3ea,#452f50);--fill:light-dark(#f8f0f4,#3a2546);--none:light-dark(#eee4ea,#47324f);--hot:light-dark(#c9214b,#ff7f9c);--btn:#c9214b;--plum:#3b1f4a;--plum2:#5a3a6a;--on:#fff;--sub:#e6d5ee;--dot:#5a3a6a;--strip:#3b1f4a}
+--bg:light-dark(#faf8f4,hsl(36 12% 9%));--card:light-dark(#ffffff,hsl(36 12% 14%));--ink:light-dark(#33302b,hsl(36 10% 95%));--soft:light-dark(#6b665d,hsl(36 8% 66%));--line:light-dark(#ebe7df,hsl(36 12% 25%));--fill:light-dark(#f6f3ed,hsl(36 12% 21%));--none:light-dark(#eae5dc,hsl(36 12% 27%));--hot:light-dark(#4a443c,hsl(36 24% 88%));--btn:light-dark(#4a443c,hsl(36 14% 38%));--plum:light-dark(#efe9df,hsl(36 12% 14%));--plum2:light-dark(#ddd4c5,hsl(36 12% 28%));--on:light-dark(#33302b,#ffffff);--sub:light-dark(#645e54,hsl(36 8% 84%));--dot:light-dark(#9a8c78,hsl(36 14% 38%));--strip:light-dark(#4a443c,hsl(36 12% 9%))}
 /* Hinter Uhrzeit und Akku, die auf dem iPhone immer weiß sind */
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top);background:var(--strip);z-index:6}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}

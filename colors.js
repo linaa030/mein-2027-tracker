@@ -19,5 +19,5 @@ export const COLORS = [
     dark: { bg: '#1d1024', card: '#2b1a35', ink: '#f8ecf4', soft: '#c3aecb', line: '#452f50', fill: '#3a2546', none: '#47324f', hot: '#ff7f9c', btn: '#c9214b', plum: '#3b1f4a', plum2: '#5a3a6a', on: '#ffffff', sub: '#e6d5ee', dot: '#5a3a6a', strip: '#3b1f4a' } },
   ...L.map(([id, name, bg, ink, soft, line, fill, none, acc, plum, plum2, on, sub, dot, tone]) => ({ id, name, light: { bg, card: '#ffffff', ink, soft, line, fill, none, hot: acc, btn: acc, plum, plum2, on, sub, dot, strip: on === '#ffffff' ? plum : acc }, dark: dark(tone) })),
 ];
-export const colorOf = (id) => COLORS.find((c) => c.id === id) || COLORS[0];
+export const colorOf = (id) => COLORS.find((c) => c.id === id) || COLORS.find((c) => c.id === 'hafermilch');
 export const cssVars = (c) => Object.keys(c.light).map((k) => `--${k}:light-dark(${c.light[k]},${c.dark[k]})`).join(';');
