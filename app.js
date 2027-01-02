@@ -146,9 +146,9 @@ Object.assign(SEC, {
 /** Schon benutzte Kanalnamen als Vorschläge, damit immer gleich geschrieben wird. */
 const PICK = { sport: ['Spazieren', 'Joggen', 'Yoga', 'Krafttraining', 'Radfahren', 'Schwimmen', 'Tanzen'], spend: ['Einkaufen', 'Essen & Trinken', 'Ausgehen', 'Kleidung', 'Fahrt', 'Uni', 'Wohnen', 'Geschenke'] };
 const known = (g) => { const m = new Map(); for (const e of entries.values()) for (const x of e[g].list) if (x.who && !PICK[g]?.includes(x.who)) m.set(x.who.toLocaleLowerCase('de'), x.who); return `<datalist id="dl-${g}">${[...m.values()].sort((a, b) => a.localeCompare(b, 'de')).map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist>`; };
-const watch = (g, name, amount) => (d) => {
+const watch = (g, name, amount) => (d, bare) => {
   const o = d[g]; if (o.has && !o.list.length) o.list.push(blank(g));
-  return `<label class="f">Hast du ${name} geschaut?</label><div class="opts two" role="radiogroup" aria-label="${name} geschaut">${opt(`data-seen="${g}:0"`, o.has === false, 'Nein')}${opt(`data-seen="${g}:1"`, o.has === true, 'Ja')}</div>`
+  return (bare ? '' : `<label class="f">Hast du ${name} geschaut?</label><div class="opts two" role="radiogroup" aria-label="${name} geschaut">${opt(`data-seen="${g}:0"`, o.has === false, 'Nein')}${opt(`data-seen="${g}:1"`, o.has === true, 'Ja')}</div>`)
     + (o.has ? o.list.map((x, i) => `<div class="ent" role="group" aria-label="Kanal ${i + 1}"><div class="dh"><label for="t-${g}.list.${i}.who">Kanal</label>${o.list.length > 1 ? `<button class="clr" data-drop="${g}:${i}" aria-label="Kanal ${i + 1} entfernen">${icon('x')}</button>` : ''}</div><input class="txt" id="t-${g}.list.${i}.who" data-text="${g}.list.${i}.who" list="dl-${g}" autocomplete="off" value="${esc(x.who)}">${amount(`${g}.list.${i}`, x)}</div>`).join('') + known(g) + `<button class="link" data-more="${g}">${icon('plus')}Weiteren Kanal hinzufügen</button>` : '');
 };
 const blank = (g) => ({ yt: { who: '', n: null }, tw: { who: '', h: null, m: null }, series: { who: '', n: null, done: false, stars: null }, film: { who: '', stars: null }, event: { who: '', place: '', note: '' }, sport: { who: '', h: null, m: null }, friends: { who: '', acts: [], with: '' }, spend: { who: '', cents: null }, audio: { who: '', h: null, m: null, done: false, stars: null } })[g];
@@ -159,9 +159,9 @@ Object.assign(SEC, {
 /** Serien, Filme und Hörbücher: Titel, Menge und Sterne; bei Serien und Hörbüchern gibt es die Sterne erst am Ende. */
 const rate = (p, v, q) => `<label class="f">${q}</label><div class="rate" role="group" aria-label="Sterne">${[1, 2, 3, 4, 5].map((i) => `<button class="star" data-rate="${p}:${i}" aria-pressed="${v >= i}" aria-label="${i === 1 ? '1 Stern' : i + ' Sterne'}">${icon('star')}</button>`).join('')}</div>`;
 const ending = (p, x, l, q) => `<button class="tog" role="switch" aria-checked="${x.done}" data-done="${p}">${l}<i></i></button>${x.done ? rate(p, x.stars, q) : ''}`;
-const media = (g, q, more, amount, entry) => (d) => {
+const media = (g, q, more, amount, entry) => (d, bare) => {
   const o = d[g]; if (o.has && !o.list.length) o.list.push(blank(g));
-  return `<label class="f">${q}</label><div class="opts two" role="radiogroup" aria-label="${q}">${opt(`data-seen="${g}:0"`, o.has === false, 'Nein')}${opt(`data-seen="${g}:1"`, o.has === true, 'Ja')}</div>`
+  return (bare ? '' : `<label class="f">${q}</label><div class="opts two" role="radiogroup" aria-label="${q}">${opt(`data-seen="${g}:0"`, o.has === false, 'Nein')}${opt(`data-seen="${g}:1"`, o.has === true, 'Ja')}</div>`)
     + (o.has ? o.list.map((x, i) => `<div class="ent" role="group" aria-label="${entry ? 'Eintrag' : 'Titel'} ${i + 1}">${entry ? entry(`${g}.list.${i}`, x, o.list.length > 1) : `<div class="dh"><label for="t-${g}.list.${i}.who">Titel</label>${o.list.length > 1 ? `<button class="clr" data-drop="${g}:${i}" aria-label="${entry ? 'Eintrag' : 'Titel'} ${i + 1} entfernen">${icon('x')}</button>` : ''}</div><input class="txt" id="t-${g}.list.${i}.who" data-text="${g}.list.${i}.who" list="dl-${g}" autocomplete="off" value="${esc(x.who)}">`}${amount(`${g}.list.${i}`, x)}</div>`).join('') + known(g) + `<button class="link" data-more="${g}">${icon('plus')}${more}</button>` : '');
 };
 const pick = (g, q, other) => (p, x, many) => `<div class="dh"><span>${q}</span>${many ? `<button class="clr" data-drop="${g}:${p.split('.')[2]}" aria-label="Eintrag entfernen">${icon('x')}</button>` : ''}</div><div class="chips mv" role="radiogroup" aria-label="${q}">${PICK[g].map((v) => `<button role="radio" aria-checked="${x.who === v}" data-move-it="${p}:${v}">${v}</button>`).join('')}</div><label class="f" for="t-${p}.who">${other}</label><input class="txt" id="t-${p}.who" data-text="${p}.who" list="dl-${g}" autocomplete="off" placeholder="Hier selbst reinschreiben" value="${esc(PICK[g].includes(x.who) ? '' : x.who)}">`;
@@ -191,8 +191,24 @@ SEC.cycle = (d) => {
 };
 const starField = { family: 'familyStar' };
 const secInner = (t) => `<h2>${esc(t.name)}${starField[t.id] ? starBtn(t.id, draft[starField[t.id]]) : ''}</h2>${SEC[t.id](draft)}`;
+/** Im Check-in stehen diese Tracker gemeinsam in einem Feld „Medien“. */
+const MEDIA = ['yt', 'tw', 'series', 'film', 'audio', 'song', 'quote', 'video', 'stream'];
+const isDaily = (t) => TRACKERS.includes(t);
+const rowInner = (t) => (isDaily(t)
+  ? `<div class="mh"><h3>${esc(t.name)}</h3><div class="chips" role="radiogroup" aria-label="${esc(t.name)}">${[['0', false, 'Nein'], ['1', true, 'Ja']].map(([v, on, l]) => `<button role="radio" aria-checked="${draft[t.id].has === on}" data-seen="${t.id}:${v}">${l}</button>`).join('')}</div></div>${SEC[t.id](draft, true)}`
+  : `<details${C.filled[t.id](draft) ? ' open' : ''}><summary><h3>${esc(t.name)}</h3>${icon('plus')}</summary>${SEC[t.id](draft)}</details>`);
+const openMedia = () => trackersOn(draft.date).filter((t) => MEDIA.includes(t.id) && isDaily(t) && draft[t.id].has === null);
+const restBtn = (l) => { const n = openMedia().length; return n > 1 || (n && l.some((t) => isDaily(t) && draft[t.id].has !== null)) ? `<button class="none" data-act="nomedia">${l.some((t) => isDaily(t) && draft[t.id].has !== null) ? 'Sonst nichts' : 'Nichts davon'}</button>` : ''; };
+const mediaList = () => trackersOn(draft.date).filter((t) => MEDIA.includes(t.id));
+const mediaBox = (l) => `<div class="card"><div class="mh mt"><h2>Medien</h2><a class="link" href="#medien">Auswählen</a></div><p class="soft">Was hast du geschaut oder gehört?</p>${l.map((t) => `<section class="mrow" id="s-${t.id}">${rowInner(t)}</section>`).join('')}<div id="mrest">${restBtn(l)}</div></div>`;
+/** Die Tracker eines Tages, mehrere Medien zu einem Eintrag „Medien“ zusammengefasst. */
+function pages(date) {
+  const all = trackersOn(date), l = all.filter((t) => MEDIA.includes(t.id));
+  return l.length < 2 ? all : all.flatMap((t) => (t === l[0] ? [{ id: 'media', name: 'Medien', list: l }] : l.includes(t) ? [] : [t]));
+}
+const box = (t) => (t.list ? mediaBox(t.list) : `<div class="card">${section(t)}</div>`);
 const section = (t) => `<section id="s-${t.id}">${secInner(t)}</section>`;
-function redraw(id) { const el = $('#s-' + id); if (el && draft) { el.innerHTML = secInner(trackersOn(draft.date).find((t) => t.id === id)); fit(el); } }
+function redraw(id) { const el = $('#s-' + id); if (el && draft) { el.innerHTML = (el.className === 'mrow' ? rowInner : secInner)(trackersOn(draft.date).find((t) => t.id === id)); fit(el); const r = $('#mrest'); if (r && el.className === 'mrow') r.innerHTML = restBtn(mediaList()); } }
 const fit = (r = document) => $$('textarea', r).forEach((t) => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; });
 const picBtn = (p, cls = '') => `<button class="${cls}" data-photo="${p.id}" aria-label="Foto vom ${C.fmtDay(p.date)}"><img src="${thumb(p)}" alt="" loading="lazy">${p.star ? `<span class="s">${icon('star')}</span>` : ''}</button>`;
 const kindOf = (p) => (['food', 'selfcare'].includes(p.kind) ? p.kind : 'family');
@@ -216,12 +232,12 @@ function yearHeart() {
 function home() {
   const t = C.today(), e = entries.get(t), n = past().filter(C.byHand).length, mNow = C.monthOf(t);
   const old = n > 6 && (!settings.backup || Date.now() - settings.backup > 30 * 864e5);
-  const tile = (x) => `<a href="#tracker-${x.id}-${t}"><span class="dot">${icon(x.id)}</span><span>${esc(x.name).replace('Kopfschmerzen', 'Kopf&shy;schmerzen').replace('Lieblingsmomente', 'Lieblings&shy;momente').replace('Tagesbewertung', 'Tages&shy;bewertung').replace('Mittagsschläfchen', 'Mittags&shy;schläfchen')}</span>${e && C.filled[x.id](e) ? `<span class="ok" role="img" aria-label="heute erfasst">${icon('check')}</span>` : ''}</a>`;
+  const tile = (x) => `<a href="#tracker-${x.id}-${t}"><span class="dot">${icon(x.id)}</span><span>${esc(x.name).replace('Kopfschmerzen', 'Kopf&shy;schmerzen').replace('Lieblingsmomente', 'Lieblings&shy;momente').replace('Tagesbewertung', 'Tages&shy;bewertung').replace('Mittagsschläfchen', 'Mittags&shy;schläfchen')}</span>${e && (x.list || [x]).some((y) => C.filled[y.id](e)) ? `<span class="ok" role="img" aria-label="heute erfasst">${icon('check')}</span>` : ''}</a>`;
   return `<section class="hero full"><a class="gear" href="#mehr" aria-label="Einstellungen">${icon('gear')}</a><h1>Mein 2027</h1>${yearHeart()}<p>${n ? `${n} von 365 Tagen festgehalten` : 'Jeder Tag färbt ein Feld'}</p><a class="go" href="#tag-${t}">Check-in für heute, ${C.fmtDay(t)}</a></section>
   ${old ? `<a class="wide" style="margin:0 0 22px" href="#mehr">${icon('refresh')}Zeit für eine Sicherung${icon('right')}</a>` : ''}
   ${[t, C.addDays(t, 1)].flatMap((k) => (k <= C.latest() ? bdaysOn(k).map((b) => `<a class="wide" style="margin:0 0 12px" href="#tag-${k}">${icon('cake')}<span>${esc(b.name)} ${turns(b)}</span>${icon('right')}</a>`) : [])).join('')}
-  <section class="blk"><h2>Tracker</h2><div class="tiles">${shown(TRACKERS).map(tile).join('')}<a href="#geburtstage"><span class="dot">${icon('cake')}</span><span>Geburtstage</span></a></div>${settings.start === 'neu' ? `<a class="wide" href="#liste">${icon('plus')}Weitere Tracker hinzufügen${icon('right')}</a>` : ''}</section>
-  ${C.isSunday(t) && shown(WEEKLY).length ? `<section class="blk"><h2>Deine Woche</h2><div class="tiles wk">${shown(WEEKLY).map(tile).join('')}</div></section>` : ''}
+  <section class="blk"><h2>Tracker</h2><div class="tiles">${pages(t).filter((x) => !isWeekly(x.id)).map(tile).join('')}<a href="#geburtstage"><span class="dot">${icon('cake')}</span><span>Geburtstage</span></a></div>${settings.start === 'neu' ? `<a class="wide" href="#liste">${icon('plus')}Weitere Tracker hinzufügen${icon('right')}</a>` : ''}</section>
+  ${pages(t).some((x) => isWeekly(x.id)) ? `<section class="blk"><h2>Deine Woche</h2><div class="tiles wk">${pages(t).filter((x) => isWeekly(x.id)).map(tile).join('')}</div></section>` : ''}
   <section class="blk"><h2>Monate</h2><div class="months">${C.MONTHS.map((m, i) => { const c = monthEntries(i + 1).filter(C.byHand).length; return `<a href="#monat-${i + 1}" class="${i + 1 === mNow ? 'now' : ''}" aria-label="${m}, ${c} erfasste Tage">${m.length > 5 ? m.slice(0, 3) + '.' : m}<small>${c || '–'}</small></a>`; }).join('')}</div></section>
   <section class="blk"><h2>Rückblick</h2><a class="wide" href="#jahr">${icon('year')}Jahresübersicht 2027${icon('right')}</a><a class="wide" href="#collage">${icon('photo')}Fotocollage${icon('right')}</a></section>`;
 }
@@ -250,12 +266,13 @@ function setBday(e) {
 }
 function checkin(date) {
   openDay(date);
-  return dayBar('Check-in', date, 'tag-') + `${bdayCards(date)}${trackersOn(date).map((t) => `<div class="card">${section(t)}</div>`).join('')}${SAVE}`;
+  return dayBar('Check-in', date, 'tag-') + `${bdayCards(date)}${pages(date).map(box).join('')}${SAVE}`;
 }
 function tracker(id, date) {
   openDay(date);
-  const L = trackersOn(date), i = L.findIndex((t) => t.id === id), t = L[i], N = L.length, p = L[(i + N - 1) % N], n = L[(i + 1) % N];
-  return dayBar(C.fmtDay(date) === C.fmtDay(C.today()) ? 'Heute' : date > C.today() ? 'Morgen' : 'Rückschau', date, `tracker-${id}-`, isWeekly(id) ? 7 : 1) + `<div class="card">${section(t)}</div>${SAVE}
+  const L = pages(date); if (!L.some((t) => t.id === id)) id = L.find((t) => t.list || MEDIA.includes(t.id)).id;
+  const i = L.findIndex((t) => t.id === id), t = L[i], N = L.length, p = L[(i + N - 1) % N], n = L[(i + 1) % N];
+  return dayBar(C.fmtDay(date) === C.fmtDay(C.today()) ? 'Heute' : date > C.today() ? 'Morgen' : 'Rückschau', date, `tracker-${id}-`, isWeekly(id) ? 7 : 1) + `${box(t)}${SAVE}
   <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><a class="link" href="#tracker-${p.id}-${date}">${icon('left')}${esc(p.name)}</a><a class="link" style="text-align:right" href="#tracker-${n.id}-${date}">${esc(n.name)}${icon('right')}</a></div>`;
 }
 
@@ -437,7 +454,9 @@ function trackerList() {
   ${[['Jeden Tag', TRACKERS], ['Sonntags', WEEKLY]].map(([h, l]) => card(h, `<ul class="sort">${arranged(l).map(row).join('')}</ul>`)).join('')}
   <p class="soft" style="margin:0 4px 6px">Ausgeschaltete Tracker sind nur versteckt. Deine Einträge bleiben gespeichert und sind beim Einschalten wieder da.</p>${settings.order || settings.off?.length ? '<button class="link" style="margin-left:4px" data-act="resetlist">Auf Anfang zurücksetzen</button>' : ''}`;
 }
-let listBack = 'mehr';
+let listBack = 'mehr', mediaBack = 'mehr';
+/** Welche Medien man haben möchte; derselbe Schalter wie unter „Tracker anpassen“. */
+const mediaPick = () => `<header class="bar">${nav(mediaBack, 'left', 'Zurück')}<h1>Medien auswählen</h1><i></i></header><p class="soft" style="margin:0 4px 14px">Schalte ein, was du nutzt. Der Rest verschwindet aus dem Medien-Feld und den Übersichten.</p>${[['Jeden Tag', TRACKERS], ['Nur sonntags', WEEKLY]].map(([h, l]) => card(h, arranged(l).filter((t) => MEDIA.includes(t.id)).map((t) => `<button class="tog" role="switch" aria-checked="${!isOff(t.id)}" data-show="${t.id}">${esc(t.name)}<i></i></button>`).join(''))).join('')}<p class="soft" style="margin:0 4px 6px">Deine Einträge bleiben gespeichert, auch wenn du etwas ausschaltest.</p>`;
 const allOrder = () => [...arranged(TRACKERS), ...arranged(WEEKLY)].map((t) => t.id);
 function redrawList(focus) { const y = scrollY; saveSettings(); route(); scrollTo(0, y); const f = focus && $(focus); if (f && !f.disabled) f.focus({ preventScroll: true }); }
 /** Kein Zoomen mit zwei Fingern: Safari beachtet die Angabe im viewport nicht immer. */
@@ -459,6 +478,7 @@ function more_() {
   const th = settings.theme || 'auto';
   return `<header class="bar">${nav('start', 'left', 'Zur Startseite')}<h1>Einstellungen</h1><i></i></header><div class="card">
   <section><h2>Tracker</h2><p class="soft">Wähle aus, welche du sehen möchtest, und sortiere sie, wie du magst.</p><a class="link" href="#liste">Tracker anpassen${icon('right')}</a></section>
+  <section><h2>Medien</h2><p class="soft">YouTube, Twitch, Serien und mehr: Wähle aus, was im Check-in stehen soll.</p><a class="link" href="#medien">Medien auswählen${icon('right')}</a></section>
   <section><h2>Geburtstage</h2><p class="soft">Trag sie einmal ein, dann tauchen sie am richtigen Tag im Check-in auf.</p><a class="link" href="#geburtstage">Geburtstage eintragen${icon('right')}</a></section>
   <section><h2>Tägliche Erinnerung</h2><p class="soft" style="margin-bottom:12px">Trägt bis 31. Dezember jeden Tag einen Termin mit Hinweis in deinen Kalender ein.</p><div class="row"><input type="time" id="remind" value="${esc(settings.remind || '20:30')}" aria-label="Uhrzeit"><button class="go" data-act="ics">In den Kalender</button></div><p class="msg">Zum Ändern den alten Termin im Kalender löschen und neu eintragen.</p></section>
   ${isOff('cycle') ? '' : `<section id="zyk"><h2>Zyklus</h2><p class="soft">Damit die Vorhersage gleich losgehen kann. Später rechnet die App mit deinen eigenen Einträgen.</p><label class="f" for="cstart">Beginn der letzten Periode</label><input class="txt" type="date" id="cstart" min="2026-10-01" max="${C.today()}" value="${esc(settings.cycleStart || '')}"><label class="f" for="clen">Ungefähre Zykluslänge in Tagen</label><input class="txt" id="clen" inputmode="numeric" maxlength="2" autocomplete="off" value="${settings.cycleLen || ''}">${NOTICE}</section>`}
@@ -475,12 +495,12 @@ function route() {
   const h = location.hash.slice(1), t = C.today(); let m, html, cur = 'start';
   const okDay = (d) => C.isDay(d) && d <= C.latest();
   if ((m = h.match(/^tag-(\d{4}-\d\d-\d\d)$/)) && okDay(m[1])) { html = checkin(m[1]); cur = 'tag'; }
-  else if ((m = h.match(/^tracker-([a-z]+)-(\d{4}-\d\d-\d\d)$/)) && okDay(m[2]) && trackersOn(m[2]).some((x) => x.id === m[1])) { html = tracker(m[1], m[2]); cur = 'tag'; }
+  else if ((m = h.match(/^tracker-([a-z]+)-(\d{4}-\d\d-\d\d)$/)) && okDay(m[2]) && trackersOn(m[2]).some((x) => x.id === m[1] || (m[1] === 'media' && MEDIA.includes(x.id)))) { html = tracker(m[1], m[2]); cur = 'tag'; }
   else {
     const was = dirty ? save(true) : null; draft = null;
     if (updated) { updated = false; Promise.resolve(was).then(() => location.reload()); return; }
     if ((m = h.match(/^monat-(\d+)$/)) && m[1] >= 1 && m[1] <= 12) { html = month(+m[1]); cur = 'monat'; }
-    else if (h === 'jahr') { html = year(); cur = 'jahr'; } else if (h === 'collage') { html = collage(); cur = 'collage'; } else if (h === 'mehr') html = more_(); else if (h === 'liste') { if (last !== h) listBack = last === 'mehr' ? 'mehr' : 'start'; html = trackerList(); } else if (h === 'geburtstage') { if (last !== h) bdayBack = last === 'mehr' ? 'mehr' : 'start'; html = birthdays(); } else html = home();
+    else if (h === 'jahr') { html = year(); cur = 'jahr'; } else if (h === 'collage') { html = collage(); cur = 'collage'; } else if (h === 'mehr') html = more_(); else if (h === 'liste') { if (last !== h) listBack = last === 'mehr' ? 'mehr' : 'start'; html = trackerList(); } else if (h === 'medien') { if (last !== h) mediaBack = last === 'mehr' || /^(tag|tracker)-/.test(last) ? last : 'start'; html = mediaPick(); } else if (h === 'geburtstage') { if (last !== h) bdayBack = last === 'mehr' ? 'mehr' : 'start'; html = birthdays(); } else html = home();
   }
   $('#view').innerHTML = html; fit();
   $('#nav').innerHTML = PAGES.map(([id, ic, l]) => `<a href="#${id === 'tag' ? 'tag-' + t : id === 'monat' ? 'monat-' + C.monthOf(t) : id}" ${cur === id ? 'aria-current="page"' : ''}>${icon(ic)}${l}</a>`).join('');
@@ -598,6 +618,7 @@ document.addEventListener('click', async (ev) => {
       settings.birthdays = [...(settings.birthdays || []), C.birthday({ ...newB, name: newB.name.trim(), id: crypto.randomUUID() })]; newB = C.birthday({}); saveSettings(); route(); toast('Geburtstag eingetragen');
     },
     news,
+    nomedia: () => openMedia().forEach((t) => { put(t.id + '.has', false); redraw(t.id); }),
     resetlist: async () => { if (!await ask('Zurücksetzen?', 'Alle Tracker sind wieder zu sehen und stehen in der ursprünglichen Reihenfolge.', 'Zurücksetzen')) return; delete settings.order; delete settings.off; redrawList(); },
     compare: () => { compare = !compare; const y = scrollY; route(); scrollTo(0, y); },
     restore: () => $('#restore').click(), backup, pdf, ics,
