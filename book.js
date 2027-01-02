@@ -88,7 +88,10 @@ export async function makeBook({ entries, photos, full, color, off = [], onStep 
   await nums([[s.head.days, 'Kopfschmerztage', base(s.head.n)], [s.head.level === null ? null : C.de(s.head.level), 'Ø Stärke (1–10)', base(s.head.levelN)], [s.head.dur === null ? null : C.dur(s.head.dur), 'Ø Dauer', base(s.head.durN)]]);
   }
 
-  if (['sleep', 'water', 'meal', 'weather', 'nap', 'poop'].some(on)) await page('Mein Alltag');
+  if (['rating', 'sleep', 'water', 'meal', 'weather', 'nap', 'poop'].some(on)) await page('Mein Alltag');
+  if (on('rating')) {
+  await sub('Tagesbewertung'); await nums([[s.rating.avg === null ? null : C.de(s.rating.avg), 'Ø Bewertung (1–10)', base(s.rating.n)], [s.rating.top, 'Tage mit 9 oder 10', base(s.rating.n)]]);
+  }
   if (on('sleep')) {
   await sub('Schlaf'); await nums([[s.sleep.dur === null ? null : C.dur(s.sleep.dur), 'Ø Schlafdauer', base(s.sleep.durN)], [s.sleep.q === null ? null : C.de(s.sleep.q), 'Ø Qualität (1–10)', base(s.sleep.qN)]]);
   }
@@ -133,7 +136,7 @@ export async function makeBook({ entries, photos, full, color, off = [], onStep 
   if (s.songs.length || s.fav.n) {
     await page('Meine Wochen');
     if (s.songs.length) { await sub('Songs der Woche'); for (const e of s.songs) { await para(`${C.fmtShort(e.date)}  ${[e.song.title || 'Ohne Titel', e.song.artist, e.song.year].filter(Boolean).join(', ')}`, INK, 600, 30); y += 6; } }
-    if (s.fav.n) { await sub('Lieblingstage'); await para(s.fav.by.filter((b) => b.count).sort((a, b) => b.count - a.count).map((b) => `${b.name} ${b.count}×`).join(', '), INK, 600, 30); await para(s.fav.n === 1 ? 'aus 1 Woche' : `aus ${s.fav.n} Wochen`, SOFT, 600, 26); }
+    if (s.fav.n) { await sub('Lieblingstage'); await para(s.fav.by.filter((b) => b.count).sort((a, b) => b.count - a.count).map((b) => `${b.name} ${b.count}×`).join(', '), INK, 600, 30); await para(s.fav.n === 1 ? 'aus 1 Woche' : `aus ${s.fav.n} Wochen`, SOFT, 600, 26); y += 10; for (const e of s.fav.list) if (e.favwhy) { await para(`${C.fmtShort(e.date)}  ${C.WEEK[e.favday] ?? 'Ohne Tag'}: ${e.favwhy}`, INK, 600, 30); y += 6; } }
   }
   if (s.quotes.length) {
     await page('Podcast-Zitate');

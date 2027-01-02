@@ -61,6 +61,7 @@ export function normalize(e, date) {
   return {
     date,
     mood: moodById[e?.mood] ? e.mood : null,
+    rating: int(e?.rating, 1, 10),
     poop: int(e?.poop, 0, 10),
     sleep: { h: int(sl.h, 0, 24), m: int(sl.m, 0, 59), q10: int(sl.q10, 1, 10) ?? (int(sl.q, 1, 5) ? sl.q * 2 : null) },
     water: int(e?.water, 0, 9999),
@@ -86,17 +87,21 @@ export function normalize(e, date) {
     audio: watched(e?.audio, (x) => ({ h: int(x?.h, 0, 24), m: int(x?.m, 0, 59), done: x?.done === true, stars: int(x?.stars, 1, 5) })),
     // Wochenrückblick, gehört immer zum Sonntag; favday: 0 = Montag bis 6 = Sonntag
     song: { title: str(so.title), artist: str(so.artist), year: str(so.year) },
-    favday: int(e?.favday, 0, 6),
+    favday: int(e?.favday, 0, 6), favwhy: str(e?.favwhy),
     quote: { text: str(qu.text), podcast: str(qu.podcast), title: str(qu.title), who: str(qu.who), minute: str(qu.minute) },
     video: { title: str(vi.title), channel: str(vi.channel), link: str(vi.link) },
     stream: { who: str(st.who), topic: str(st.topic), moment: str(st.moment) },
     updatedAt: num(e?.updatedAt, 0, 1e15) ?? 0,
   };
 }
+/** Geburtstag mit Plan für 2027; das Jahr darf fehlen. Der 29. Februar wird 2027 am 28. gefeiert. */
+export const birthday = (b) => ({ id: str(b?.id), name: str(b?.name), d: int(b?.d, 1, 31) ?? 1, m: int(b?.m, 1, 12) ?? 1, y: int(b?.y, 1900, 2027), party: typeof b?.party === 'boolean' ? b.party : null, time: /^\d\d:\d\d$/.test(b?.time) ? b.time : '', gift: str(b?.gift) });
+export const bdayOn = (b) => key(b.m, Math.min(b.d, daysIn(b.m)));
+export const age = (b) => (b.y && b.y < 2027 ? 2027 - b.y : null);
 /** Räumt vor dem Speichern auf: ausgeblendete Angaben werden nicht mitgespeichert. */
 export function tidy(d) {
   const e = normalize(structuredClone(d), d.date);
-  for (const f of ['selfcare', 'meal', 'recipe', 'family']) e[f] = e[f].trim();
+  for (const f of ['selfcare', 'meal', 'recipe', 'family', 'favwhy']) e[f] = e[f].trim();
   for (const g of ['song', 'quote', 'video', 'stream']) for (const f in e[g]) e[g][f] = e[g][f].trim();
   e.head.note = e.head.note.trim(); e.weather.desc = e.weather.desc.trim();
   if (e.head.has !== true) Object.assign(e.head, { level: null, h: null, m: null, types: [], note: '' });
@@ -110,18 +115,18 @@ export function tidy(d) {
   return e;
 }
 export const filled = {
-  mood: (e) => e.mood !== null, poop: (e) => e.poop !== null,
+  mood: (e) => e.mood !== null, rating: (e) => e.rating !== null, poop: (e) => e.poop !== null,
   sleep: (e) => e.sleep.h !== null || e.sleep.m !== null || e.sleep.q10 !== null, water: (e) => e.water !== null,
   head: (e) => e.head.has !== null, selfcare: (e) => !!e.selfcare, meal: (e) => !!(e.meal || e.mealHow || e.recipe),
   weather: (e) => e.weather.temp !== null || !!e.weather.desc,
   nap: (e) => e.nap.none || e.nap.h !== null || e.nap.m !== null, family: (e) => !!e.family, yt: (e) => e.yt.has !== null, cycle: (e) => e.cycle.has !== null || e.cycle.sym.length > 0 || !!e.cycle.note, tw: (e) => e.tw.has !== null,
   series: (e) => e.series.has !== null, film: (e) => e.film.has !== null, audio: (e) => e.audio.has !== null,
-  song: (e) => Object.values(e.song).some(Boolean), favday: (e) => e.favday !== null, quote: (e) => Object.values(e.quote).some(Boolean),
+  song: (e) => Object.values(e.song).some(Boolean), favday: (e) => e.favday !== null || !!e.favwhy, quote: (e) => Object.values(e.quote).some(Boolean),
   video: (e) => Object.values(e.video).some(Boolean), stream: (e) => Object.values(e.stream).some(Boolean),
 };
 export const isEmpty = (e) => !Object.values(filled).some((f) => f(e)) && !e.weather.tempManual && !e.weather.descManual;
 /** Kopie ohne die Angaben ausgeblendeter Tracker; gespeichert bleibt alles. */
-const PARTS = { meal: ['meal', 'mealHow', 'recipe'], family: ['family', 'familyStar'] };
+const PARTS = { meal: ['meal', 'mealHow', 'recipe'], family: ['family', 'familyStar'], favday: ['favday', 'favwhy'] };
 export const without = (e, off) => { const n = normalize({}, e.date), o = { ...e }; for (const id of off) for (const f of PARTS[id] || [id]) o[f] = n[f]; return o; };
 /** Selbst etwas eingetragen? Altes, früher automatisch geholtes Wetter allein zählt nicht als erfasster Tag. */
 export const byHand = (e) => Object.entries(filled).some(([k, f]) => (k === 'weather' ? e.weather.tempManual || e.weather.descManual : true) && f(e));
@@ -205,6 +210,7 @@ export function stats(list) {
   return {
     n: L.filter(byHand).length,
     mood: { n: mood.length, top: MOODS.map((m) => ({ ...m, count: mood.filter((e) => e.mood === m.id).length })).filter((m) => m.count).sort((a, b) => b.count - a.count) },
+    rating: { n: has('rating').length, avg: avg(has('rating').map((e) => e.rating)), top: has('rating').length ? has('rating').filter((e) => e.rating >= 9).length : null },
     poop: { n: poop.length, sum: poop.length ? poop.reduce((a, e) => a + e.poop, 0) : null },
     head: { n: head.length, days: head.length ? pain.length : null, level: avg(lev.map((e) => e.head.level)), levelN: lev.length, dur: avg(pd.map((e) => minutes(e.head))), durN: pd.length, types: tally(pain.flatMap((e) => e.head.types)) },
     care: { n: care.length, items: tally(care.flatMap((e) => e.selfcare.split(/[\n,;]+/))) },
@@ -214,7 +220,7 @@ export function stats(list) {
     sleep: { n: has('sleep').length, durN: lain.length, dur: avg(lain.map((e) => minutes(e.sleep))), qN: rated.length, q: avg(rated.map((e) => e.sleep.q10)) },
     water: { n: water.length, avg: avg(water.map((e) => e.water)), sum: water.length ? water.reduce((a, e) => a + e.water, 0) : null },
     tops: [['Interpreten', 'song', 'artist'], ['Podcasts', 'quote', 'podcast']].map(([name, g, f]) => ({ name, id: g, ...top(has(g).map((e) => e[g][f])) })).filter((t) => t.n),
-    songs: has('song'), quotes: has('quote'), videos: has('video'), streams: has('stream'), fav: { n: has('favday').length, list: has('favday'), by: WEEK.map((name, i) => ({ name, count: has('favday').filter((e) => e.favday === i).length })) },
+    songs: has('song'), quotes: has('quote'), videos: has('video'), streams: has('stream'), fav: { n: L.filter((e) => e.favday !== null).length, list: has('favday'), by: WEEK.map((name, i) => ({ name, count: has('favday').filter((e) => e.favday === i).length })) },
     yt: watchStats(L, 'yt', (x) => x.n), tw: watchStats(L, 'tw', minutes),
     series: watchStats(L, 'series', (x) => x.n, 'Ohne Titel'), film: watchStats(L, 'film', () => 1, 'Ohne Titel'), audio: watchStats(L, 'audio', minutes, 'Ohne Titel'),
     recipes: L.filter((e) => e.recipe), family: has('family'),
