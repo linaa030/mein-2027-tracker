@@ -122,7 +122,7 @@ const area = (f, v, label) => `<textarea id="t-${f}" data-text="${f}" aria-label
 const starBtn = (f, on) => `<button class="star" data-star="${f}" aria-pressed="${on}" aria-label="Mit Stern markieren">${icon('star')}</button>`;
 const opt = (attr, on, label, role = 'radio', pre = '') => `<button class="opt" role="${role}" aria-checked="${on}" ${attr}><i></i>${pre}<span>${label}</span></button>`;
 const SEC = {
-  mood: (d) => `<div class="opts two moods ${d.mood ? 'has' : ''}" role="radiogroup" aria-label="Stimmung">${C.MOODS.map((m) => opt(`data-mood="${m.id}"`, d.mood === m.id, m.name, 'radio', heart(m.color))).join('')}</div>`,
+  mood: (d) => `<div class="opts two moods ${d.mood ? 'has' : ''}" role="radiogroup" aria-label="Stimmung">${C.moodsFor((id) => d.mood === id).map((m) => opt(`data-mood="${m.id}"`, d.mood === m.id, m.name, 'radio', heart(m.color))).join('')}</div>`,
   poop: (d) => stepper('poop', d.poop, 'Anzahl', '', false, 10),
   rating: (d) => `<label class="f">Wie war dein Tag?</label><div class="ten" role="radiogroup" aria-label="Tagesbewertung von 1 bis 10">${Array.from({ length: 10 }, (_, i) => `<button role="radio" aria-checked="${d.rating === i + 1}" data-rating="${i + 1}">${i + 1}</button>`).join('')}</div><p class="msg">1 war scheiße, 10 war super.</p>`,
   sleep: (d) => `${duration('sleep', d.sleep, 24)}
@@ -421,7 +421,7 @@ const linked = (t) => esc(t).replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u
 const recipe = (e) => `<li>${dlink(e.date)}<details class="t"><summary>${esc(e.meal || 'Rezept')}</summary><div class="rz">${linked(e.recipe)}</div></details></li>`;
 const moment = (f) => (e) => `<li>${dlink(e.date)}<span class="t">${esc(e[f])}</span>${starBtn(`${f}:${e.date}`, e[starField[f]])}</li>`;
 const hbars = (a, tot) => `<div class="hb">${a.map((x) => `<div><span>${x.h || ''}${esc(x.name)}</span><span>${x.txt ?? x.count}</span>${x.count ? `<i style="--w:${(x.count / tot) * 100}%;--c:${x.color || 'var(--pc)'}"></i>` : ''}</div>`).join('')}</div>`;
-const legend = (top) => { const c = Object.fromEntries(top.map((m) => [m.id, m.count])); return `<div class="leg">${C.MOODS.map((m) => `<div>${heart(m.color)}${m.name}<b>${c[m.id] || '–'}</b></div>`).join('')}</div>`; };
+const legend = (top) => { const c = Object.fromEntries(top.map((m) => [m.id, m.count])); return `<div class="leg">${C.moodsFor((id) => c[id]).map((m) => `<div>${heart(m.color)}${m.name}<b>${c[m.id] || '–'}</b></div>`).join('')}</div>`; };
 /** Säulen; antippen zeigt den genauen Wert darunter. parts: [{v,color}] */
 function columns(title, items, thin) {
   const max = Math.max(...items.map((i) => i.parts.reduce((a, p) => a + p.v, 0)), 0.001);

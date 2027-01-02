@@ -76,7 +76,7 @@ export async function makeBook({ entries, photos, week = [], full, color, off = 
   await page('365 Tage Stimmung');
   { const x0 = M + 60, cw = (W - 2 * M - 60) / 12, ch = 34; font(700, 24); C.MONTHS.forEach((n, m) => text(n.slice(0, 3), x0 + (m + 0.5) * cw, y, SOFT, 'center')); y += 16;
     for (let d = 1; d <= 31; d++) { font(600, 22); text(String(d), M + 30, y + 25, SOFT, 'right'); for (let m = 1; m <= 12; m++) if (d <= C.daysIn(m)) rect(x0 + (m - 1) * cw + 3, y + 2, cw - 6, ch - 4, 8, C.moodById[entries.get(C.key(m, d))?.mood]?.color || '#eee4ea'); y += ch; }
-    y += 50; C.MOODS.forEach((m, i) => { const x = M + (i % 3) * ((W - 2 * M) / 3), yy = y + Math.floor(i / 3) * 52; rect(x, yy - 24, 30, 30, 9, m.color); font(700, 27); text(`${m.name} ${s.mood.top.find((t) => t.id === m.id)?.count || '–'}`, x + 42, yy); }); y += 160; font(600, 25); text(base(s.mood.n), M, y, SOFT); }
+    y += 50; C.moodsFor((id) => s.mood.top.some((t) => t.id === id)).forEach((m, i) => { const x = M + (i % 3) * ((W - 2 * M) / 3), yy = y + Math.floor(i / 3) * 52; rect(x, yy - 24, 30, 30, 9, m.color); font(700, 27); text(`${m.name} ${s.mood.top.find((t) => t.id === m.id)?.count || '–'}`, x + 42, yy); }); y += 160; font(600, 25); text(base(s.mood.n), M, y, SOFT); }
   }
 
   { const t = [on('mood') && 'Stimmung', on('head') ? 'Kopfschmerzen' : on('sick') && s.sick.n && 'Krank'].filter(Boolean); if (t.length) await page(t.join(' und ')); }

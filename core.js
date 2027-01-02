@@ -36,13 +36,15 @@ export const MOODS = [
   { id: 'entspannt', name: 'Entspannt', color: '#A5DDF4' },
   { id: 'okay', name: 'Okay', color: '#D8F5A5' },
   { id: 'muede', name: 'Müde', color: '#F4A4E9' },
-  { id: 'aengstlich', name: 'Ängstlich', color: '#D0A5F4' },
+  { id: 'krank', name: 'Krank', color: '#D0A5F4' },
   { id: 'gestresst', name: 'Gestresst', color: '#F4A6A4' },
   { id: 'traurig', name: 'Traurig', color: '#A4B6F4' },
-  { id: 'krank', name: 'Krank', color: '#A4F4DC' },
+  { id: 'aengstlich', name: 'Ängstlich', color: '#A4F4DC', old: true }, // nicht mehr wählbar, frühere Einträge bleiben
 ];
 /** Farbe der Balken und Linien je Tracker, aus den Stimmungsfarben */
-export const PASTEL = { rating: '#F4D2A5', sleep: '#A4B6F4', meal: '#F4D2A5', head: '#F4A6A4', sick: '#A4F4DC', cycle: '#F4A4E9', water: '#A5DDF4', nap: '#D0A5F4', weather: '#A4B6F4', sport: '#D8F5A5', craft: '#F4A4E9', yt: '#F4A6A4', tw: '#D0A5F4', friends: '#F4A4E9', spend: '#F5EFA5', stress: '#F4A6A4', tops: '#A4B6F4', favday: '#F4D2A5' };
+export const PASTEL = { rating: '#F4D2A5', sleep: '#A4B6F4', meal: '#F4D2A5', head: '#F4A6A4', sick: '#D0A5F4', cycle: '#F4A4E9', water: '#A5DDF4', nap: '#D0A5F4', weather: '#A4B6F4', sport: '#D8F5A5', craft: '#F4A4E9', yt: '#F4A6A4', tw: '#D0A5F4', friends: '#F4A4E9', spend: '#F5EFA5', stress: '#F4A6A4', tops: '#A4B6F4', favday: '#F4D2A5' };
+/** Wählbare Stimmungen; eine frühere nur, wenn sie vorkommt */
+export const moodsFor = (used) => MOODS.filter((m) => !m.old || used(m.id));
 export const moodById = Object.fromEntries(MOODS.map((m) => [m.id, m]));
 export const MEALS = ['Selbst gekocht', 'Bestellt', 'Auswärts gegessen'];
 /** So heißen sie in der Statistik */
