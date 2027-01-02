@@ -111,7 +111,7 @@ export async function makeBook({ entries, photos, full, color, off = [], onStep 
   await sub('Kacki'); await nums([[s.poop.sum, 'gesamt', base(s.poop.n)]]);
   }
   if (s.care.items.length) { await page('Me Time'); for (const i of s.care.items.slice(0, 60)) await para(i.count > 1 ? `${i.text}  ${i.count}×` : i.text); y += 10; await para(base(s.care.n), SOFT, 600, 26); }
-  if (s.family.length) { await page('Family Time'); await moments(s.family, 'family', 'familyStar'); }
+  if (s.family.length) { await page('Lieblingsmomente'); await moments(s.family, 'family', 'familyStar'); }
   if (s.yt.n || s.tw.n) {
     await page('YouTube und Twitch');
     for (const [t, o, l, f, each] of [['YouTube', s.yt, 'Videos gesamt', String, (n) => (n === 1 ? '1 Video' : `${n} Videos`)], ['Twitch', s.tw, 'Zeit gesamt', C.dur, C.dur]]) {

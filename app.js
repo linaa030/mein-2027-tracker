@@ -14,7 +14,7 @@ const TRACKERS = [
   { id: 'cycle', name: 'Zyklus' },
   { id: 'water', name: 'Trinken' }, { id: 'meal', name: 'Essen' },
   { id: 'nap', name: 'Oskar Nap' }, { id: 'selfcare', name: 'Me Time' },
-  { id: 'family', name: 'Family Time' }, { id: 'weather', name: 'Wetter' },
+  { id: 'family', name: 'Lieblingsmomente' }, { id: 'weather', name: 'Wetter' },
   { id: 'yt', name: 'YouTube' }, { id: 'tw', name: 'Twitch' },
   { id: 'series', name: 'Serien' }, { id: 'film', name: 'Filme' }, { id: 'audio', name: 'Hörbücher' },
 ];
@@ -105,7 +105,7 @@ const stepper = (id, v, label, unit, typed, max) => `<div class="step" role="gro
 const field = (f, v, label, attr = '') => `<label class="f" for="t-${f}">${label}</label><input class="txt" id="t-${f}" data-text="${f}" autocomplete="off" value="${esc(v)}" ${attr}>`;
 const duration = (id, o, maxH) => `<div class="dh"><span>Dauer</span><button class="clr" data-cleardur="${id}" aria-label="Dauer zurücksetzen" ${o.h === null && o.m === null ? 'hidden' : ''}>${icon('x')}</button></div><div class="dur" role="group" aria-label="Dauer">${[['h', 'Stunden', 'Std.', maxH], ['m', 'Minuten', 'Min.', 59]].map(([k, l, u, mx]) => `<div><button data-step="${id}.${k}" data-d="-1" aria-label="${l} weniger">${icon('minus')}</button><label><input id="n-${id}.${k}" data-num="${id}.${k}" data-max="${mx}" inputmode="numeric" maxlength="2" value="${o[k] ?? ''}" placeholder="–" aria-label="${l}"><small>${u}</small></label><button data-step="${id}.${k}" data-d="1" aria-label="${l} mehr">${icon('plus')}</button></div>`).join('')}</div>`;
 const area = (f, v, label) => `<textarea id="t-${f}" data-text="${f}" aria-label="${label}" rows="3">${esc(v)}</textarea>`;
-const starBtn = (f, on) => `<button class="star" data-star="${f}" aria-pressed="${on}" aria-label="Lieblingsmoment">${icon('star')}</button>`;
+const starBtn = (f, on) => `<button class="star" data-star="${f}" aria-pressed="${on}" aria-label="Mit Stern markieren">${icon('star')}</button>`;
 const opt = (attr, on, label, role = 'radio', pre = '') => `<button class="opt" role="${role}" aria-checked="${on}" ${attr}><i></i>${pre}<span>${label}</span></button>`;
 const SEC = {
   mood: (d) => `<div class="opts two moods ${d.mood ? 'has' : ''}" role="radiogroup" aria-label="Stimmung">${C.MOODS.map((m) => opt(`data-mood="${m.id}"`, d.mood === m.id, m.name, 'radio', heart(m.color))).join('')}</div>`,
@@ -127,7 +127,7 @@ const SEC = {
     <p class="msg" id="wmsg"></p>`;
   },
   nap: (d) => `${d.nap.none ? '' : duration('nap', d.nap, 5)}${opt('data-act="nonap"', d.nap.none, 'Kein Mittagsschlaf', 'checkbox')}`,
-  family: (d) => `${area('family', d.family, 'Family Time')}${plainPics(d.date, 'family')}${addPhoto(d.date, 'family')}`,
+  family: (d) => `${area('family', d.family, 'Lieblingsmomente')}${plainPics(d.date, 'family')}${addPhoto(d.date, 'family')}`,
 };
 Object.assign(SEC, {
   song: ({ song: s }) => field('song.title', s.title, 'Titel') + field('song.artist', s.artist, 'Interpret') + field('song.year', s.year, 'Erscheinungsjahr', 'inputmode="numeric" maxlength="4"'),
@@ -197,7 +197,7 @@ function yearHeart() {
 function home() {
   const t = C.today(), e = entries.get(t), n = past().filter(C.byHand).length, mNow = C.monthOf(t);
   const old = n > 6 && (!settings.backup || Date.now() - settings.backup > 30 * 864e5);
-  const tile = (x) => `<a href="#tracker-${x.id}-${t}"><span class="dot">${icon(x.id)}</span><span>${esc(x.name).replace('Kopfschmerzen', 'Kopf&shy;schmerzen')}</span>${e && C.filled[x.id](e) ? `<span class="ok" role="img" aria-label="heute erfasst">${icon('check')}</span>` : ''}</a>`;
+  const tile = (x) => `<a href="#tracker-${x.id}-${t}"><span class="dot">${icon(x.id)}</span><span>${esc(x.name).replace('Kopfschmerzen', 'Kopf&shy;schmerzen').replace('Lieblingsmomente', 'Lieblings&shy;momente')}</span>${e && C.filled[x.id](e) ? `<span class="ok" role="img" aria-label="heute erfasst">${icon('check')}</span>` : ''}</a>`;
   return `<section class="hero full"><a class="gear" href="#mehr" aria-label="Einstellungen">${icon('gear')}</a><h1>Mein 2027</h1>${yearHeart()}<p>${n ? `${n} von 365 Tagen festgehalten` : 'Jeder Tag färbt ein Feld'}</p><a class="go" href="#tag-${t}">Check-in für heute, ${C.fmtDay(t)}</a></section>
   ${old ? `<a class="wide" style="margin:0 0 22px" href="#mehr">${icon('refresh')}Zeit für eine Sicherung${icon('right')}</a>` : ''}
   <section class="blk"><h2>Tracker</h2><div class="tiles">${shown(TRACKERS).map(tile).join('')}</div></section>
@@ -258,7 +258,7 @@ function numbers(s, p, pn) {
   };
 }
 const careList = (s) => (s.care.items.length ? more(s.care.items.map((i) => `<li><span class="t">${esc(i.text)}</span>${i.count > 1 ? `<b>${i.count}×</b>` : ''}</li>`), 10, 'Weitere') + `<p class="msg">${on(s.care.n)}</p>` : none());
-const highlights = (list, f) => { const st = list.filter((e) => e[starField[f]]), rest = list.filter((e) => !e[starField[f]]); return !list.length ? none() : (st.length ? `<ul class="l">${st.map(moment(f)).join('')}</ul>` : none('Markiere deine Lieblingsmomente mit einem Stern.')) + (rest.length ? `<details ${st.length ? '' : 'open'}><summary>Alle anderen Einträge (${rest.length})</summary><ul class="l">${rest.map(moment(f)).join('')}</ul></details>` : '') + `<p class="msg">${on(list.length)}</p>`; };
+const highlights = (list, f) => { const st = list.filter((e) => e[starField[f]]), rest = list.filter((e) => !e[starField[f]]); return !list.length ? none() : (st.length ? `<ul class="l">${st.map(moment(f)).join('')}</ul>` : none('Markiere die schönsten mit einem Stern.')) + (rest.length ? `<details ${st.length ? '' : 'open'}><summary>Alle anderen Einträge (${rest.length})</summary><ul class="l">${rest.map(moment(f)).join('')}</ul></details>` : '') + `<p class="msg">${on(list.length)}</p>`; };
 const mosaic = (list) => `<div class="mosaic">${list.map((p, i) => picBtn(p, list.length > 2 && i % 9 === 0 ? 'big' : '')).join('')}</div>`;
 const cell = (k, text) => { const m = C.moodById[entries.get(k)?.mood]; return `<button data-go="tag-${k}" ${k > C.latest() ? 'disabled' : ''} class="${k === C.today() ? 'now' : ''}" style="${m ? `background:${m.color};color:#36203f` : ''}" aria-label="${C.fmtDay(k)}: ${m ? m.name : 'keine Stimmung'}">${text}</button>`; };
 
@@ -339,7 +339,7 @@ function month(m) {
     meal: card('Essen', N.meal + (s.meal.n ? `<div style="height:14px"></div>` + more(s.meal.list.map((e) => `<li>${dlink(e.date)}<span class="t">${esc(e.meal || e.mealHow || 'Rezept')}${e.meal && e.mealHow ? `<em>${e.mealHow}</em>` : ''}</span></li>`), 7, 'Weitere Mahlzeiten') : '')) + (s.recipes.length ? card('Rezepte', `<ul class="l">${s.recipes.map(recipe).join('')}</ul>`) : ''),
     nap: card('Oskar Nap', N.nap + (s.nap.n ? columns('Dauer je Tag', ks.map((k, i) => { const e = entries.get(k), v = e && !e.nap.none ? C.minutes(e.nap) : null; return { ax: ax(i), tip: `${C.fmtDay(k)}: ${v ? C.dur(v) : e?.nap.none ? 'kein Mittagsschlaf' : 'nicht erfasst'}`, parts: v ? [{ v, color: '#A56BC6' }] : [] }; }), true) : '')),
     selfcare: card('Me Time', careList(s)),
-    family: card('Family Time', highlights(s.family, 'family')),
+    family: card('Lieblingsmomente', highlights(s.family, 'family')),
     weather: card('Wetter', N.weather + line('Temperatur im Verlauf', temps, ks.length, ['1.', ks.length + '.'])),
     yt: ytCard(s), tw: twCard(s), ...mediaCards(s), ...weekly(s),
   };
@@ -357,7 +357,7 @@ function year() {
     cycle: cycleYear(),
     water: card('Trinken', N.water + (s.water.sum ? columns('Ø Liter am Tag je Monat', ms.map((o, i) => ({ ax: ini[i], lab: o.s.water.avg === null ? '' : C.de(o.s.water.avg / 1000), tip: `${o.n}: ${o.s.water.avg === null ? 'nicht erfasst' : `${C.liter(o.s.water.avg)} (${on(o.s.water.n)})`}`, parts: o.s.water.avg ? [{ v: o.s.water.avg, color: '#2A9BD0' }] : [] }))) : '')),
     selfcare: card('Me Time', careList(s)),
-    family: card('Family Time', highlights(s.family, 'family')),
+    family: card('Lieblingsmomente', highlights(s.family, 'family')),
     meal: card('Essen', N.meal + (s.meal.top.length ? `<div class="ch"><h3>Am häufigsten gegessen</h3><ul class="l">${s.meal.top.slice(0, 8).map((t) => `<li><span class="t">${esc(t.text)}</span><b>${t.count}×</b></li>`).join('')}</ul></div>` : '')) + (s.recipes.length ? card('Meine Rezepte', more(s.recipes.map(recipe), 15, 'Weitere Rezepte')) : ''),
     weather: card('Wetter', N.weather + line('Ø Temperatur je Monat', ms.map((o, x) => ({ x, v: o.s.weather.avg, tip: `${o.n}: ${deg(o.s.weather.avg)} (${on(o.s.weather.n)})` })).filter((p) => p.v !== null), 12, ini)),
     nap: card('Oskar Nap', N.nap + (s.nap.slept ? columns('Ø Dauer je Monat in Minuten', ms.map((o, i) => ({ ax: ini[i], lab: o.s.nap.avg ? Math.round(o.s.nap.avg) : '', tip: `${o.n}: ${o.s.nap.avg ? `${C.dur(o.s.nap.avg)} (${on(o.s.nap.slept)})` : 'nicht erfasst'}`, parts: o.s.nap.avg ? [{ v: o.s.nap.avg, color: '#A56BC6' }] : [] }))) : '')),
