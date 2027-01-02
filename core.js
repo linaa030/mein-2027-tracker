@@ -41,7 +41,7 @@ export const MOODS = [
   { id: 'traurig', name: 'Traurig', color: '#A4B6F4' },
 ];
 /** Farbe der Balken und Linien je Tracker, aus den Stimmungsfarben */
-export const PASTEL = { rating: '#F4D2A5', sleep: '#A4B6F4', meal: '#F4D2A5', head: '#F4A6A4', cycle: '#F4A4E9', water: '#A5DDF4', nap: '#D0A5F4', weather: '#A4B6F4', sport: '#D8F5A5', yt: '#F4A6A4', tw: '#D0A5F4', friends: '#F4A4E9', spend: '#F5EFA5', stress: '#F4A6A4', tops: '#A4B6F4', favday: '#F4D2A5' };
+export const PASTEL = { rating: '#F4D2A5', sleep: '#A4B6F4', meal: '#F4D2A5', head: '#F4A6A4', cycle: '#F4A4E9', water: '#A5DDF4', nap: '#D0A5F4', weather: '#A4B6F4', sport: '#D8F5A5', craft: '#F4A4E9', yt: '#F4A6A4', tw: '#D0A5F4', friends: '#F4A4E9', spend: '#F5EFA5', stress: '#F4A6A4', tops: '#A4B6F4', favday: '#F4D2A5' };
 export const moodById = Object.fromEntries(MOODS.map((m) => [m.id, m]));
 export const MEALS = ['Selbst gekocht', 'Bestellt', 'Auswärts gegessen'];
 /** So heißen sie in der Statistik */
@@ -97,6 +97,7 @@ export function normalize(e, date) {
     film: watched(e?.film, (x) => ({ stars: int(x?.stars, 1, 5) })),
     audio: watched(e?.audio, (x) => ({ h: int(x?.h, 0, 24), m: int(x?.m, 0, 59), done: x?.done === true, stars: int(x?.stars, 1, 5) })),
     sport: watched(e?.sport, (x) => ({ h: int(x?.h, 0, 24), m: int(x?.m, 0, 59) })),
+    craft: watched(e?.craft, (x) => ({ proj: /^[\w-]{1,64}$/.test(x?.proj) ? x.proj : '', n: int(x?.n, 0, 999) })),
     friends: watched(e?.friends, (x) => ({ acts: Array.isArray(x?.acts) ? ACTS.filter((a) => x.acts.includes(a)) : [], with: str(x?.with) })),
     spend: watched(e?.spend, (x) => ({ cents: int(x?.cents, 0, 99999999) })),
     todo: { list: (Array.isArray(e?.todo?.list) ? e.todo.list : []).map((x) => ({ who: str(x?.who), done: x?.done === true, from: isDay(x?.from) ? x.from : null })) },
@@ -112,6 +113,10 @@ export function normalize(e, date) {
 }
 /** Geburtstag mit Plan für 2027; das Jahr darf fehlen. Der 29. Februar wird 2027 am 28. gefeiert. */
 export const birthday = (b) => ({ id: str(b?.id), name: str(b?.name), d: int(b?.d, 1, 31) ?? 1, m: int(b?.m, 1, 12) ?? 1, y: int(b?.y, 1900, 2027), party: typeof b?.party === 'boolean' ? b.party : null, time: /^\d\d:\d\d$/.test(b?.time) ? b.time : '', gift: str(b?.gift) });
+/** Kreativ-Projekt: läuft über viele Tage. start = schon vorher geschafft, todos[].done = Tag des Abhakens, end = fertig am */
+export const project = (p) => ({ id: str(p?.id), name: str(p?.name), kind: str(p?.kind), unit: str(p?.unit), total: int(p?.total, 1, 9999), start: int(p?.start, 0, 9999), end: isDay(p?.end) ? p.end : null, todos: (Array.isArray(p?.todos) ? p.todos : []).map((t) => ({ who: str(t?.who), done: isDay(t?.done) ? t.done : null })) });
+/** Was an einem Tag oder in mehreren für ein Projekt dazukam */
+export const pieces = (list, id) => list.reduce((a, e) => a + (e.craft.has ? e.craft.list.reduce((b, x) => b + (x.proj === id ? x.n || 0 : 0), 0) : 0), 0);
 export const bdayOn = (b) => key(b.m, Math.min(b.d, daysIn(b.m)));
 export const age = (b) => (b.y && b.y < 2027 ? 2027 - b.y : null);
 /** Räumt vor dem Speichern auf: ausgeblendete Angaben werden nicht mitgespeichert. */
@@ -122,9 +127,9 @@ export function tidy(d) {
   e.head.note = e.head.note.trim(); e.weather.desc = e.weather.desc.trim();
   if (e.head.has !== true) Object.assign(e.head, { level: null, h: null, m: null, types: [], note: '' });
   e.cycle.note = e.cycle.note.trim(); if (e.cycle.has !== true) e.cycle.flow = null;
-  for (const g of ['yt', 'tw', 'series', 'film', 'audio', 'sport', 'friends', 'spend']) {
+  for (const g of ['yt', 'tw', 'series', 'film', 'audio', 'sport', 'craft', 'friends', 'spend']) {
     for (const x of e[g].list) { x.who = x.who.trim().replace(/\s+/g, ' '); if (x.with) x.with = people(x.with).join(', '); }
-    e[g].list = e[g].has ? e[g].list.filter((x) => x.who || [x.n, x.h, x.m, x.stars, x.cents].some((v) => v != null) || x.done || x.acts?.length || x.with) : [];
+    e[g].list = e[g].has ? e[g].list.filter((x) => x.who || [x.n, x.h, x.m, x.stars, x.cents].some((v) => v != null) || x.done || x.acts?.length || x.with || x.proj) : [];
   }
   e.todo.list = e.todo.list.map((x) => ({ ...x, who: x.who.trim() })).filter((x) => x.who);
   e.event.list = e.event.list.map((x) => ({ who: x.who.trim(), place: x.place.trim(), with: x.with.trim(), note: x.note.trim() })).filter((x) => x.who || x.place || x.with || x.note);
@@ -138,7 +143,7 @@ export const filled = {
   head: (e) => e.head.has !== null, selfcare: (e) => !!e.selfcare, meal: (e) => !!(e.meal || e.mealHow || e.recipe),
   weather: (e) => e.weather.temp !== null || !!e.weather.desc,
   nap: (e) => e.nap.none || e.nap.h !== null || e.nap.m !== null, family: (e) => !!e.family, yt: (e) => e.yt.has !== null, cycle: (e) => e.cycle.has !== null || e.cycle.sym.length > 0 || !!e.cycle.note, tw: (e) => e.tw.has !== null,
-  series: (e) => e.series.has !== null, film: (e) => e.film.has !== null, audio: (e) => e.audio.has !== null, event: (e) => e.event.list.length > 0, todo: (e) => e.todo.list.some((x) => !x.from || x.done), sport: (e) => e.sport.has !== null,
+  series: (e) => e.series.has !== null, film: (e) => e.film.has !== null, audio: (e) => e.audio.has !== null, event: (e) => e.event.list.length > 0, todo: (e) => e.todo.list.some((x) => !x.from || x.done), sport: (e) => e.sport.has !== null, craft: (e) => e.craft.has !== null,
   song: (e) => Object.values(e.song).some(Boolean), favday: (e) => e.favday !== null || !!e.favwhy, quote: (e) => Object.values(e.quote).some(Boolean),
   video: (e) => Object.values(e.video).some(Boolean), stream: (e) => Object.values(e.stream).some(Boolean),
 };
@@ -260,7 +265,7 @@ export function stats(list) {
     songs: has('song'), quotes: has('quote'), videos: has('video'), streams: has('stream'), fav: { n: L.filter((e) => e.favday !== null).length, list: has('favday'), by: WEEK.map((name, i) => ({ name, count: has('favday').filter((e) => e.favday === i).length })) },
     yt: watchStats(L, 'yt', (x) => x.n), tw: watchStats(L, 'tw', minutes),
     series: watchStats(L, 'series', (x) => x.n, 'Ohne Titel'), film: watchStats(L, 'film', () => 1, 'Ohne Titel'), audio: watchStats(L, 'audio', minutes, 'Ohne Titel'),
-    sport: watchStats(L, 'sport', minutes, 'Ohne Angabe'),
+    sport: watchStats(L, 'sport', minutes, 'Ohne Angabe'), craft: watchStats(L, 'craft', () => null, 'Ohne Angabe'),
     todos: L.flatMap((e) => e.todo.list.map((x) => ({ date: e.date, ...x }))),
     events: L.flatMap((e) => e.event.list.map((x) => ({ date: e.date, ...x }))),
     recipes: L.filter((e) => e.recipe), family: has('family'),

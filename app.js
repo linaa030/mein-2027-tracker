@@ -14,7 +14,7 @@ const TRACKERS = [
   { id: 'cycle', name: 'Zyklus' },
   { id: 'water', name: 'Trinken' }, { id: 'meal', name: 'Essen' },
   { id: 'nap', name: 'Mittagsschläfchen' }, { id: 'selfcare', name: 'Me Time' },
-  { id: 'sport', name: 'Bewegung' }, { id: 'todo', name: 'To-do' },
+  { id: 'sport', name: 'Bewegung' }, { id: 'craft', name: 'Kreativ' }, { id: 'todo', name: 'To-do' },
   { id: 'family', name: 'Lieblingsmomente' }, { id: 'event', name: 'Besondere Tage' }, { id: 'weather', name: 'Wetter' },
   { id: 'yt', name: 'YouTube' }, { id: 'tw', name: 'Twitch' },
   { id: 'series', name: 'Serien' }, { id: 'film', name: 'Filme' }, { id: 'audio', name: 'Hörbücher' },
@@ -152,16 +152,17 @@ Object.assign(SEC, {
   stream: ({ stream: s }) => `${field('stream.who', s.who, 'Kanal')}${field('stream.topic', s.topic, 'Spiel oder Thema')}<label class="f" for="t-stream.moment">Bester Moment</label>${area('stream.moment', s.moment, 'Bester Moment')}`,
 });
 /** Schon benutzte Kanalnamen als Vorschläge, damit immer gleich geschrieben wird. */
-const PICK = { sport: ['Spazieren', 'Joggen', 'Yoga', 'Krafttraining', 'Radfahren', 'Schwimmen', 'Tanzen'], spend: ['Einkaufen', 'Essen & Trinken', 'Ausgehen', 'Kleidung', 'Fahrt', 'Uni', 'Wohnen', 'Geschenke'] };
+const PICK = { sport: ['Spazieren', 'Joggen', 'Yoga', 'Krafttraining', 'Radfahren', 'Schwimmen', 'Tanzen'], craft: ['Häkeln', 'Stricken', 'Nähen', 'Malen', 'Zeichnen', 'Basteln', 'Töpfern'], spend: ['Einkaufen', 'Essen & Trinken', 'Ausgehen', 'Kleidung', 'Fahrt', 'Uni', 'Wohnen', 'Geschenke'] };
 const known = (g) => { const m = new Map(); for (const e of entries.values()) for (const x of e[g].list) if (x.who && !PICK[g]?.includes(x.who)) m.set(x.who.toLocaleLowerCase('de'), x.who); return `<datalist id="dl-${g}">${[...m.values()].sort((a, b) => a.localeCompare(b, 'de')).map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist>`; };
 /** Fertige Einträge schrumpfen auf eine Zeile. Offen ist je Tracker höchstens einer, leere sind immer offen. */
 let openEnt = {}, asking = null, showNo = new Set();
-const YESNO = ['yt', 'tw', 'series', 'film', 'audio', 'sport', 'friends', 'spend'];
-const hasData = (x) => !!(x.who.trim() || x.done || x.acts?.length || [x.with, x.place, x.note].some((v) => v?.trim()) || [x.n, x.h, x.m, x.stars, x.cents].some((v) => v != null));
+const YESNO = ['yt', 'tw', 'series', 'film', 'audio', 'sport', 'craft', 'friends', 'spend'];
+const hasData = (x) => !!(x.who.trim() || x.proj || x.done || x.acts?.length || [x.with, x.place, x.note].some((v) => v?.trim()) || [x.n, x.h, x.m, x.stars, x.cents].some((v) => v != null));
 const shrunk = (g, x, i) => openEnt[g] !== i && hasData(x);
 const brief = (g, x, i) => {
   const t = C.minutes(x), w = x.with?.trim(), name = [...(x.acts || []), x.who.trim()].filter(Boolean).join(', ') || (w ? `mit ${w}` : 'Ohne Titel');
-  const info = [x.n && (g === 'yt' ? videosTxt(x.n) : episodes(x.n)), t && C.dur(t), x.cents != null && C.euro(x.cents), x.done && 'zu Ende', x.place?.trim(), w && !name.startsWith('mit ') && `mit ${w}`].filter(Boolean).join(', ');
+  const pr = g === 'craft' && proj(x.proj);
+  const info = [pr && (pr.name.trim() || 'Ohne Namen'), pr?.total && `${doneOf(pr)} von ${pr.total}`, g !== 'craft' && x.n && (g === 'yt' ? videosTxt(x.n) : episodes(x.n)), t && C.dur(t), x.cents != null && C.euro(x.cents), x.done && 'zu Ende', x.place?.trim(), w && !name.startsWith('mit ') && `mit ${w}`].filter(Boolean).join(', ');
   return `<button class="brief" data-ent="${g}:${i}" aria-label="${esc(name)} bearbeiten"><span><b>${esc(name)}</b>${info ? `<small>${esc(info)}</small>` : ''}</span>${g === 'film' ? stars(x.stars) : ''}${icon('down')}</button>`;
 };
 /** Unter den Einträgen: weiteren hinzufügen und, solange einer offen ist, „Fertig“ */
@@ -174,7 +175,7 @@ const watch = (g, name, amount) => (d, bare) => {
   return (bare ? '' : `<label class="f">Hast du ${name} geschaut?</label><div class="opts two" role="radiogroup" aria-label="${name} geschaut">${opt(`data-seen="${g}:0"`, o.has === false, 'Nein')}${opt(`data-seen="${g}:1"`, o.has === true, 'Ja')}</div>`)
     + (o.has ? o.list.map((x, i) => shrunk(g, x, i) ? brief(g, x, i) : `<div class="ent" role="group" aria-label="Kanal ${i + 1}"><div class="dh"><label for="t-${g}.list.${i}.who">Kanal</label>${o.list.length > 1 ? `<button class="clr" data-drop="${g}:${i}" aria-label="Kanal ${i + 1} entfernen">${icon('x')}</button>` : ''}</div><input class="txt" id="t-${g}.list.${i}.who" data-text="${g}.list.${i}.who" list="dl-${g}" autocomplete="off" value="${esc(x.who)}">${amount(`${g}.list.${i}`, x)}</div>`).join('') + known(g) + foot(g, 'Weiteren Kanal hinzufügen', o.list) : '');
 };
-const blank = (g) => ({ yt: { who: '', n: null }, tw: { who: '', h: null, m: null }, series: { who: '', n: null, done: false, stars: null }, film: { who: '', stars: null }, event: { who: '', place: '', with: '', note: '' }, todo: { who: '', done: false, from: null }, sport: { who: '', h: null, m: null }, friends: { who: '', acts: [], with: '' }, spend: { who: '', cents: null }, audio: { who: '', h: null, m: null, done: false, stars: null } })[g];
+const blank = (g) => ({ yt: { who: '', n: null }, tw: { who: '', h: null, m: null }, series: { who: '', n: null, done: false, stars: null }, film: { who: '', stars: null }, event: { who: '', place: '', with: '', note: '' }, todo: { who: '', done: false, from: null }, sport: { who: '', h: null, m: null }, craft: { who: '', proj: '', n: null }, friends: { who: '', acts: [], with: '' }, spend: { who: '', cents: null }, audio: { who: '', h: null, m: null, done: false, stars: null } })[g];
 Object.assign(SEC, {
   yt: watch('yt', 'YouTube', (p, x) => `<label class="f">Wie viele Videos?</label>${stepper(p + '.n', x.n, 'Videos', '', false, 99)}`),
   tw: watch('tw', 'Twitch', (p, x) => duration(p, x, 24)),
@@ -207,6 +208,64 @@ Object.assign(SEC, {
   film: media('film', 'Hast du einen Film geschaut?', 'Weiteren Film hinzufügen', (p, x) => rate(p, x.stars, 'Wie fandest du ihn?')),
   audio: media('audio', 'Hast du ein Hörbuch gehört?', 'Weiteres Hörbuch hinzufügen', (p, x) => `${duration(p, x, 24)}${ending(p, x, 'Zu Ende gehört')}`),
 });
+/* ---------- Kreativ mit Projekten ---------- */
+const projects = () => settings.projects || [];
+const proj = (id) => (id ? projects().find((p) => p.id === id) : undefined);
+/** Stand bis zu einem Tag; der offene Tag zählt mit dem, was gerade auf dem Bildschirm steht. */
+const doneOf = (p, upto = draft?.date || C.latest()) => (p.start || 0) + C.pieces([...[...entries.values()].filter((e) => e.date <= upto && e.date !== draft?.date), ...(draft && draft.date <= upto ? [draft] : [])], p.id);
+const openTodos = (p) => p.todos.filter((t) => t.who.trim() && !t.done);
+const ofTotal = (n, p) => `${n} von ${p.total}${p.unit.trim() ? ' ' + esc(p.unit.trim()) : ''}`;
+const bar = (n, total) => `<div class="pbar" role="img" aria-label="${Math.min(100, Math.round((n / total) * 100))} Prozent"><i style="width:${Math.min(100, (n / total) * 100)}%"></i></div>`;
+const progress = (p) => { if (!p.total) return ''; const n = doneOf(p); return `<div class="pst"><b>${n}</b> von ${p.total} ${esc(p.unit)}<span>${n >= p.total ? 'Geschafft!' : `noch ${p.total - n}`}</span></div>${bar(n, p.total)}`; };
+const numField = (id, f, v, label) => `<label class="f" for="pj-${f}">${label}</label><input class="txt nr" id="pj-${f}" data-pj="${id}:${f}" inputmode="numeric" maxlength="4" autocomplete="off" value="${v ?? ''}">`;
+const projCard = (path, x, p) => `<div class="proj"><label class="f" for="pj-name">Name vom Projekt</label><input class="txt" id="pj-name" data-pj="${p.id}:name" autocomplete="off" value="${esc(p.name)}">
+  <div data-prog="${p.id}">${progress(p)}</div><div data-cnt="${p.id}" ${p.total ? '' : 'hidden'}><label class="f">${draft.date === C.today() ? 'Heute geschafft' : 'An dem Tag geschafft'}</label>${stepper(path + '.n', x.n, 'Geschafft', '', true, 999)}</div>
+  <label class="f">To-dos</label><ul class="todo">${p.todos.map((t, i) => (t.done && t.done !== draft.date ? '' : `<li class="${t.done ? 'done' : ''}"><button role="checkbox" aria-checked="${!!t.done}" aria-label="Erledigt: ${esc(t.who) || 'Aufgabe'}" data-ptick="${p.id}:${i}">${icon('check')}</button><textarea rows="1" id="pt-${i}" data-pj="${p.id}:todo:${i}" aria-label="Aufgabe ${i + 1}" enterkeyhint="next">${esc(t.who)}</textarea><button class="clr" data-pdrop="${p.id}:${i}" aria-label="Aufgabe ${i + 1} entfernen">${icon('x')}</button></li>`)).join('')}</ul><button class="link" data-padd="${p.id}">${icon('plus')}Aufgabe hinzufügen</button>
+  <details class="pset" ${p.total ? '' : 'open'}><summary>Mitzählen und Projekt bearbeiten</summary><label class="f" for="pj-unit">Was möchtest du zählen?</label><input class="txt" id="pj-unit" data-pj="${p.id}:unit" autocomplete="off" value="${esc(p.unit)}">${numField(p.id, 'total', p.total, 'Wie viele brauchst du insgesamt?')}${numField(p.id, 'start', p.start, 'Wie viele hattest du vorher schon?')}
+  <button class="tog" role="switch" aria-checked="${!!p.end}" data-pend="${p.id}">Projekt ist fertig<i></i></button><button class="link" data-pdel="${p.id}">Projekt löschen</button></details></div>`;
+/** Laufende Projekte dieser Art und das gerade gewählte */
+const projBox = (path, x) => {
+  const l = projects().filter((p) => p.id === x.proj || (same(p.kind, x.who.trim()) && (p.name.trim() || p.total) && (!p.end || p.end >= draft.date))), cur = proj(x.proj);
+  return `<div class="pbox" ${x.who.trim() || cur ? '' : 'hidden'}><label class="f">Projekt</label><div class="chips mv" role="group" aria-label="Projekt">${l.map((p) => `<button role="checkbox" aria-checked="${p === cur}" data-proj="${path}:${p.id}">${esc(p.name.trim() || 'Ohne Namen')}</button>`).join('')}<button class="new" data-newproj="${path}">${icon('plus')}Neues Projekt</button></div>${cur ? projCard(path, x, cur) : ''}</div>`;
+};
+const craftForm = media('craft', 'Warst du heute kreativ?', 'Weiteres hinzufügen', (p, x) => projBox(p, x), pick('craft', 'Was hast du gemacht?', 'Etwas anderes gemacht?'));
+/** Solange noch nichts beantwortet ist, stehen laufende Projekte mit ihren offenen To-dos zum Weitermachen bereit. */
+SEC.craft = (d, bare) => {
+  const l = d.craft.has === null ? projects().filter((p) => !p.end && p.name.trim()) : [];
+  return craftForm(d, bare) + (l.length ? `<label class="f">Weitermachen</label>${l.map((p) => { const o = openTodos(p).map((t) => t.who.trim()); return `<button class="brief goon" data-goon="${p.id}"><span><b>${esc(p.name.trim())}</b>${p.total ? `<small>${ofTotal(doneOf(p), p)}</small>${bar(doneOf(p), p.total)}` : ''}${o.length ? `<em>Offen: ${esc(o.join(', '))}</em>` : ''}</span>${icon('right')}</button>`; }).join('')}` : '');
+};
+const showProg = () => { for (const el of $$('[data-prog]')) { const p = proj(el.dataset.prog); if (!p) continue; el.innerHTML = progress(p); const c = $(`[data-cnt="${p.id}"]`); if (c) c.hidden = !p.total; } };
+function setProj(e) {
+  const [id, f, i] = e.dataset.pj.split(':'), p = proj(id); if (!p) return;
+  if (f === 'todo') { p.todos[+i].who = e.value; fit(e.parentElement); } else if (f === 'total' || f === 'start') { const s = e.value.replace(/\D/g, ''); e.value = s; p[f] = s === '' || (f === 'total' && !+s) ? null : +s; } else p[f] = e.value;
+  saveSettings(); showProg();
+}
+/** Bei genau einem laufenden Projekt dieser Art ist es gleich ausgewählt. */
+function autoProj(path) {
+  const x = at(path), cur = proj(x.proj); if (cur && same(cur.kind, x.who)) return;
+  const l = projects().filter((p) => !p.end && p.name.trim() && x.who && same(p.kind, x.who)); put(path + '.proj', l.length === 1 ? l[0].id : ''); put(path + '.n', null);
+}
+async function projClick(d) {
+  if (d.goon) { const p = proj(d.goon); draft.craft = { has: true, list: [{ who: p.kind, proj: p.id, n: null }] }; openEnt.craft = 0; dirty = true; }
+  else if (d.proj) { const [path, id] = d.proj.split(':'); put(path + '.proj', at(path).proj === id ? '' : id); put(path + '.n', null); }
+  else if (d.newproj) {
+    const used = new Set(draft.craft.list.map((x) => x.proj)), p = C.project({ id: crypto.randomUUID(), kind: at(d.newproj).who.trim() });
+    settings.projects = [...projects().filter((q) => used.has(q.id) || q.name.trim() || q.total || q.todos.length), p]; put(d.newproj + '.proj', p.id); put(d.newproj + '.n', null); saveSettings(); redraw('craft'); return $('#pj-name').focus();
+  } else if (d.padd) { const p = proj(d.padd); p.todos.push({ who: '', done: null }); redraw('craft'); return $(`#pt-${p.todos.length - 1}`).focus(); }
+  else if (d.ptick) { const [id, i] = d.ptick.split(':'), q = proj(id).todos[+i]; if (!q.who.trim()) return; q.done = q.done ? null : draft.date; saveSettings(); }
+  else if (d.pdrop) { const [id, i] = d.pdrop.split(':'); proj(id).todos.splice(+i, 1); saveSettings(); }
+  else if (d.pend) { const p = proj(d.pend); p.end = p.end ? null : draft.date; saveSettings(); }
+  else if (d.pdel) {
+    const p = proj(d.pdel); if (!await ask('Projekt löschen?', `${p.name.trim() || 'Das Projekt'} wird mit allen To-dos und dem Zählerstand gelöscht. Die Tage, an denen du kreativ warst, bleiben.`, 'Löschen')) return;
+    settings.projects = projects().filter((q) => q !== p); saveSettings(); for (const x of draft.craft.list) if (x.proj === p.id) { x.proj = ''; x.n = null; dirty = true; }
+  }
+  redraw('craft');
+}
+const craftCard = (s, list, upto) => {
+  const l = projects().map((p) => ({ p, n: doneOf(p, upto), add: C.pieces(list, p.id), day: list.some((e) => e.craft.has && e.craft.list.some((x) => x.proj === p.id)) })).filter((o) => o.day);
+  return card('Kreativ', `<div class="nums">${num('Tage kreativ', s.craft.days, on(s.craft.n))}</div>` + (s.craft.by.length ? `<div class="ch"><h3>Das hast du gemacht</h3>${hbars(s.craft.by.slice(0, 8).map((x) => ({ name: x.name, count: x.days, txt: daysTxt(x.days) })), Math.max(...s.craft.by.map((x) => x.days)))}</div>` : '')
+    + (l.length ? `<div class="ch"><h3>Deine Projekte</h3>${l.map(({ p, n, add }) => `<div class="pr"><div><b>${esc(p.name.trim() || 'Ohne Namen')}</b><span>${p.end && p.end <= upto ? 'Fertig' : p.total ? ofTotal(n, p) : ''}</span></div>${p.total ? bar(n, p.total) + `<p class="msg">${add} davon in dieser Zeit geschafft</p>` : ''}</div>`).join('')}</div>` : ''));
+};
 /** Zyklus bis heute; der offene Tag zählt mit dem, was gerade auf dem Bildschirm steht. */
 const myCycle = () => { const l = past().filter((e) => e.date !== draft?.date); if (draft && draft.date <= C.today()) l.push(draft); return C.cycles(l, { start: settings.cycleStart, len: settings.cycleLen }); };
 const DROP = '<svg viewBox="0 0 24 24"><path d="M12 2s7 8 7 13a7 7 0 0 1-14 0c0-5 7-13 7-13z"/></svg>';
@@ -477,7 +536,7 @@ function month(m) {
     family: card('Lieblingsmomente', highlights(s.family, 'family')),
     weather: card('Wetter', N.weather + line('Temperatur im Verlauf', temps, ks.length, ['1.', ks.length + '.'])),
     yt: ytCard(s), tw: twCard(s), ...mediaCards(s), friends: friendCard(s), spend: card('Ausgaben', N.spend + spendBy(s) + (s.spend.sum ? daily('Ausgaben je Tag', ks, ax, daySum, C.euro, 'var(--pc)') : '')), stress: card('Stresslevel', N.stress + (s.stress.n ? daily('Stress je Tag', ks, ax, (e) => e.stress, String, 'var(--pc)') : '')),
-    event: eventCard(s), todo: todoCard(s), sport: sportCard(s), ...weekly(s),
+    event: eventCard(s), todo: todoCard(s), sport: sportCard(s), craft: craftCard(s, list, ks[ks.length - 1]), ...weekly(s),
   };
   return `<header class="bar">${nav(m > 1 && 'monat-' + (m - 1), 'left', 'Vorheriger Monat')}<div><h1>${C.MONTHS[m - 1]}</h1><span class="soft">${s.n ? (s.n === 1 ? '1 erfasster Tag' : s.n + ' erfasste Tage') : '2027'}</span></div>${nav(m < 12 && 'monat-' + (m + 1), 'right', 'Nächster Monat')}</header>${bdayMonth(m)}${isOff('mood') ? vs : ''}${stack(cards)}${weekCard((p) => C.monthOf(p.date) === m)}${card('Fotocollage', pics.length ? mosaic(pics) : none('Noch keine Fotos.'))}`;
 }
@@ -500,7 +559,7 @@ function year() {
     nap: card('Mittagsschläfchen', N.nap + (s.nap.slept ? columns('Ø Dauer je Monat in Minuten', ms.map((o, i) => ({ ax: ini[i], lab: o.s.nap.avg ? Math.round(o.s.nap.avg) : '', tip: `${o.n}: ${o.s.nap.avg ? `${C.dur(o.s.nap.avg)} (${on(o.s.nap.slept)})` : 'nicht erfasst'}`, parts: o.s.nap.avg ? [{ v: o.s.nap.avg, color: 'var(--pc)' }] : [] }))) : '')),
     yt: ytCard(s), tw: twCard(s), ...mediaCards(s, true), friends: friendCard(s, true), spend: card('Ausgaben', N.spend + spendBy(s) + (s.spend.sum ? columns('Ausgaben je Monat in Euro', ms.map((o, i) => ({ ax: ini[i], lab: o.s.spend.sum ? C.de(o.s.spend.sum / 100, 0) : '', tip: `${o.n}: ${o.s.spend.sum === null ? 'nicht erfasst' : `${C.euro(o.s.spend.sum)} (${on(o.s.spend.sumN)})`}`, parts: o.s.spend.sum ? [{ v: o.s.spend.sum, color: 'var(--pc)' }] : [] }))) : '')),
     stress: card('Stresslevel', N.stress + (s.stress.n ? columns('Ø Stress je Monat', ms.map((o, i) => ({ ax: ini[i], lab: o.s.stress.avg === null ? '' : C.de(o.s.stress.avg), tip: `${o.n}: ${o.s.stress.avg === null ? 'nicht erfasst' : `${C.de(o.s.stress.avg)} (${on(o.s.stress.n)})`}`, parts: o.s.stress.avg === null ? [] : [{ v: o.s.stress.avg, color: 'var(--pc)' }] }))) : '')),
-    event: eventCard(s), todo: todoCard(s, true), sport: sportCard(s), ...weekly(s, true),
+    event: eventCard(s), todo: todoCard(s, true), sport: sportCard(s), craft: craftCard(s, past(), C.latest()), ...weekly(s, true),
   };
   return `<header class="hero" style="padding-bottom:26px"><h1>Mein 2027</h1>${yearHeart()}<p>${s.n ? `${s.n} von 365 Tagen festgehalten` : 'Dein Erinnerungsbuch füllt sich mit jedem Tag'}</p><button class="go" data-act="pdf">Als PDF sichern</button></header>${stack(cards)}${weekCard()}${card('Fotocollage', pics.length ? mosaic(pics) + `<a class="link" href="#collage">Alle Fotos ansehen${icon('right')}</a>` : none('Noch keine Fotos.'))}`;
 }
@@ -576,9 +635,9 @@ const go = (h) => { location.hash = h; };
 const at = (p) => p.split('.').reduce((o, k) => o[k], draft);
 const put = (p, v) => { const a = p.split('.'), l = a.pop(); a.reduce((o, k) => o[k], draft)[l] = v; dirty = true; };
 const STEP = { water: 250 };
-const MAX = { poop: 10, water: 9999, 'sleep.h': 24, 'sleep.m': 59, 'head.h': 24, 'head.m': 59, 'nap.h': 5, 'nap.m': 59, 'yt.list.n': 99, 'tw.list.h': 24, 'tw.list.m': 59, 'series.list.n': 99, 'audio.list.h': 24, 'audio.list.m': 59, 'sport.list.h': 24, 'sport.list.m': 59 };
+const MAX = { poop: 10, water: 9999, 'sleep.h': 24, 'sleep.m': 59, 'head.h': 24, 'head.m': 59, 'nap.h': 5, 'nap.m': 59, 'yt.list.n': 99, 'tw.list.h': 24, 'tw.list.m': 59, 'series.list.n': 99, 'audio.list.h': 24, 'audio.list.m': 59, 'sport.list.h': 24, 'sport.list.m': 59, 'craft.list.n': 999 };
 const maxOf = (id) => MAX[id.replace(/\.\d+/, '')];
-function showNum(id) { const v = at(id), n = $(`[id="n-${id}"]`); if (!n) return; if (n.tagName === 'INPUT') n.value = v ?? ''; else n.textContent = v ?? '–'; }
+function showNum(id) { const v = at(id), n = $(`[id="n-${id}"]`); if (!n) return; if (n.tagName === 'INPUT') n.value = v ?? ''; else n.textContent = v ?? '–'; if (id.startsWith('craft.')) showProg(); }
 /** Minus bei 0 macht das Feld wieder leer (–), denn leer ist nicht dasselbe wie 0. */
 function step(id, d) { const v = at(id), by = STEP[id] || 1; d *= by;
   // Minuten laufen über: 59 + 1 ergibt die nächste Stunde, 0 − 1 die vorige.
@@ -598,7 +657,8 @@ document.addEventListener('input', (ev) => {
   const e = ev.target, d = e.dataset;
   if (d.bd) return setBday(e);
   if (!draft) return;
-  if (d.text) { put(d.text, e.value); fit(e.parentElement); if (PICK[d.text.split('.')[0]]) $$('.mv button', e.closest('.ent')).forEach((x) => x.setAttribute('aria-checked', 'false')); }
+  if (d.pj) return setProj(e);
+  if (d.text) { put(d.text, e.value); if (d.text.startsWith('craft.')) $('.pbox', e.closest('.ent')).hidden = !e.value.trim(); fit(e.parentElement); if (PICK[d.text.split('.')[0]]) $$('.mv button', e.closest('.ent')).forEach((x) => x.dataset.moveIt && x.setAttribute('aria-checked', 'false')); }
   else if (d.eur) put(d.eur, C.cents(e.value));
   else if (d.num) { const s = e.value.replace(/\D/g, ''); put(d.num, s === '' ? null : Math.min(+d.max, +s)); showNum(d.num); }
   else if (e.id === 't-temp') setTemp(e.value);
@@ -612,6 +672,7 @@ function setTemp(text) {
 }
 /** Enter in einer Aufgabe: gleich die nächste schreiben */
 document.addEventListener('keydown', (ev) => {
+  const pj = ev.target.dataset?.pj; if (ev.key === 'Enter' && pj?.includes(':todo:')) { ev.preventDefault(); if (ev.target.value.trim()) projClick({ padd: pj.split(':')[0] }); return; }
   const k = ev.target.dataset?.text; if (ev.key !== 'Enter' || ev.isComposing || !k?.startsWith('todo.') || !draft) return;
   ev.preventDefault(); const l = draft.todo.list, i = +k.split('.')[2]; if (!l[i].who.trim()) return;
   if (!l[i + 1] || l[i + 1].who) { l.splice(i + 1, 0, blank('todo')); dirty = true; redraw('todo'); }
@@ -656,7 +717,8 @@ document.addEventListener('click', async (ev) => {
     if (d.mood) { put('mood', draft.mood === d.mood ? null : d.mood); return redraw('mood'); }
     if (d.has) { const v = d.has === '1'; put('head.has', draft.head.has === v ? null : v); return redraw('head'); }
     if (d.q) { put('sleep.q10', draft.sleep.q10 === +d.q ? null : +d.q); return redraw('sleep'); }
-    if (d.moveIt) { const [p, v] = d.moveIt.split(':'); put(p + '.who', at(p).who === v ? '' : v); return redraw(p.split('.')[0]); }
+    if (d.goon || d.proj || d.newproj || d.padd || d.ptick || d.pdrop || d.pend || d.pdel) return projClick(d);
+    if (d.moveIt) { const [p, v] = d.moveIt.split(':'); put(p + '.who', at(p).who === v ? '' : v); if (p.startsWith('craft.')) autoProj(p); return redraw(p.split('.')[0]); }
     if (d.actIt) { const [p, v] = d.actIt.split(':'), a = at(p).acts; put(p + '.acts', a.includes(v) ? a.filter((x) => x !== v) : [...a, v]); return redraw('friends'); }
     if (d.pal) { const [p, i] = d.pal.split(':'), v = pals()[i], l = C.people(at(p).with); put(p + '.with', (l.some((n) => same(n, v)) ? l.filter((n) => !same(n, v)) : [...l, v]).join(', ')); return redraw('friends'); }
     if (d.stress) { put('stress', draft.stress === +d.stress ? null : +d.stress); return redraw('stress'); }
@@ -759,7 +821,7 @@ async function backup() {
   if (noPreview()) return;
   try {
     busy('Die Sicherung wird erstellt.');
-    const z = await S.exportZip([...entries.values()].sort((a, b) => (a.date < b.date ? -1 : 1)), photoList(), settings.birthdays || [], (i, n) => { $('#bt').textContent = `Foto ${i} von ${n}`; });
+    const z = await S.exportZip([...entries.values()].sort((a, b) => (a.date < b.date ? -1 : 1)), photoList(), settings.birthdays || [], (i, n) => { $('#bt').textContent = `Foto ${i} von ${n}`; }, projects());
     if (await handOver(z, `Mein-2027-Sicherung-${C.localKey()}.zip`, `${entries.size} Tage und ${photos.size} Fotos, ${C.de(z.size / 1e6)} MB. Am besten in iCloud Drive ablegen.`)) { settings.backup = Date.now(); saveSettings(); route(); }
   } catch (e) { $('#dlg').close(); ask('Sicherung nicht möglich', e.message, 'OK', null); }
 }
@@ -772,6 +834,7 @@ async function restore(file) {
     await S.importZip(z, (i, n) => { $('#bt').textContent = `Foto ${i} von ${n}`; });
     const empty = !entries.size; await load();
     if (empty && settings.off) { settings.off = settings.off.filter((id) => !z.entries.some((e) => C.filled[id](e))); saveSettings(); }
+    if (z.projects.length) { const ids = new Set(z.projects.map((p) => p.id)); settings.projects = [...projects().filter((p) => !ids.has(p.id)), ...z.projects]; saveSettings(); }
     if (z.birthdays.length) { const ids = new Set(z.birthdays.map((b) => b.id)); settings.birthdays = [...(settings.birthdays || []).filter((b) => !ids.has(b.id)), ...z.birthdays]; saveSettings(); }
     $('#dlg').close(); toast('Alles wieder da'); route();
   } catch (e) { $('#dlg').close(); ask('Nicht wiederhergestellt', e.message || 'Die Datei konnte nicht gelesen werden.', 'OK', null); }
@@ -781,7 +844,7 @@ async function pdf() {
   try {
     busy('Dein Erinnerungsbuch wird gestaltet.');
     const { makeBook } = await import('./book.js');
-    const b = await makeBook({ entries: new Map(past().map((e) => [e.date, e])), photos: pickPhotos(), week: photoList((p) => kindOf(p) === 'week'), full: S.fullPhoto, color: colorOf(settings.color).light, off: settings.off || [], onStep: (n) => { $('#bt').textContent = `Seite ${n}`; } });
+    const b = await makeBook({ entries: new Map(past().map((e) => [e.date, e])), photos: pickPhotos(), week: photoList((p) => kindOf(p) === 'week'), full: S.fullPhoto, color: colorOf(settings.color).light, off: settings.off || [], projects: projects().map((p) => ({ name: p.name.trim(), end: p.end, txt: p.total ? `${doneOf(p)} von ${p.total} ${p.unit}`.trim() : '' })).filter((p) => p.name), onStep: (n) => { $('#bt').textContent = `Seite ${n}`; } });
     await handOver(b, 'Mein-2027.pdf', `Dein Erinnerungsbuch ist ${C.de(b.size / 1e6)} MB groß.`);
   } catch (e) { $('#dlg').close(); ask('PDF nicht möglich', e.message, 'OK', null); }
 }

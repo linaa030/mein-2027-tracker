@@ -22,7 +22,7 @@ export function pdfFrom(pages) {
   return new Blob(parts, { type: 'application/pdf' });
 }
 
-export async function makeBook({ entries, photos, week = [], full, color, off = [], onStep }) {
+export async function makeBook({ entries, photos, week = [], full, color, off = [], projects = [], onStep }) {
   const { ink: INK, soft: SOFT, hot: HOT, plum: PLUM } = color;
   await Promise.all([document.fonts.load('600 40px Fredoka'), document.fonts.load('600 40px Nunito')]);
   const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), out = [];
@@ -131,6 +131,11 @@ export async function makeBook({ entries, photos, week = [], full, color, off = 
     const o = s[g]; if (!o.by.length) continue;
     await page(t); await nums([[o.days, l, base(o.n)], [o.sum === null ? null : C.dur(o.sum), 'Zeit gesamt', base(o.sumN)]]);
     for (const x of o.by.slice(0, 25)) await para(`${x.name}: ${x.total ? C.dur(x.total) + ', ' : ''}${x.days === 1 ? '1 Tag' : x.days + ' Tage'}`, INK, 600, 30);
+  }
+  if (s.craft.days) {
+    await page('Kreativ'); await nums([[s.craft.days, 'Tage kreativ', base(s.craft.n)]]);
+    for (const x of s.craft.by.slice(0, 25)) await para(`${x.name}: ${x.days === 1 ? '1 Tag' : x.days + ' Tage'}`, INK, 600, 30);
+    if (projects.length) { await sub('Meine Projekte'); for (const p of projects) await para([p.name, p.txt, p.end && 'fertig'].filter(Boolean).join(', '), INK, 600, 30); }
   }
   if (s.friends.days) {
     await page('Freunde'); await nums([[s.friends.days, 'Tage mit Freunden', base(s.friends.n)]]);

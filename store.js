@@ -1,5 +1,5 @@
 // Speicher auf dem Gerät (IndexedDB) und Sicherung als ZIP-Datei.
-import { birthday, isDay, normalize } from './core.js';
+import { birthday, project, isDay, normalize } from './core.js';
 
 let db;
 const wait = (r) => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
@@ -43,7 +43,7 @@ const CRC = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8;
 const crc = (b) => { let c = ~0; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return ~c >>> 0; };
 function head(sig, size, f) { const b = new DataView(new ArrayBuffer(size)); b.setUint32(0, sig, true); f.forEach(([o, v, w]) => (w === 4 ? b.setUint32(o, v, true) : b.setUint16(o, v, true))); return new Uint8Array(b.buffer); }
 
-export async function exportZip(entries, photos, birthdays, onStep) {
+export async function exportZip(entries, photos, birthdays, onStep, projects = []) {
   const parts = [], dir = []; let at = 0;
   const add = (name, data) => {
     const n = new TextEncoder().encode(name), c = crc(data), z = data.length;
@@ -61,7 +61,7 @@ export async function exportZip(entries, photos, birthdays, onStep) {
     const { thumb, ...rest } = p; meta.push(rest);
     onStep?.(i + 1, photos.length);
   }
-  add('daten.json', new TextEncoder().encode(JSON.stringify({ app: 'Mein 2027 Tracker', version: 2, entries, photos: meta, birthdays }, null, 1)));
+  add('daten.json', new TextEncoder().encode(JSON.stringify({ app: 'Mein 2027 Tracker', version: 2, entries, photos: meta, birthdays, projects }, null, 1)));
   const count = dir.length / 2, size = dir.reduce((a, b) => a + b.length, 0);
   return new Blob([...parts, ...dir, head(0x06054b50, 22, [[8, count, 2], [10, count, 2], [12, size, 4], [16, at, 4]])], { type: 'application/zip' });
 }
@@ -93,7 +93,8 @@ export async function readZip(file) {
   const photos = data.photos.filter((p) => isDay(p?.date) && /^[\w-]{1,64}$/.test(p.id)).map((p) => ({ id: p.id, date: p.date, star: p.star === true, kind: ['food', 'selfcare', 'week'].includes(p.kind) ? p.kind : 'family', w: +p.w || 1, h: +p.h || 1, added: +p.added || 0 }));
   for (const p of photos) { await read(`fotos/${p.date}_${p.id}.jpg`); await read(`vorschau/${p.id}.jpg`); }
   const birthdays = (Array.isArray(data.birthdays) ? data.birthdays : []).map(birthday).filter((b) => /^[\w-]{1,64}$/.test(b.id));
-  return { entries, photos, birthdays, read };
+  const projects = (Array.isArray(data.projects) ? data.projects : []).map(project).filter((p) => /^[\w-]{1,64}$/.test(p.id));
+  return { entries, photos, birthdays, projects, read };
 }
 export async function importZip({ entries, photos, read }, onStep) {
   for (const [i, p] of photos.entries()) {
