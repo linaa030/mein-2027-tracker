@@ -97,13 +97,14 @@ export async function makeBook({ entries, photos, week = [], full, color, off = 
   await sub('Stresslevel'); await nums([[C.de(s.stress.avg), 'Ø Stress (1–10)', base(s.stress.n)], [s.stress.high, 'Tage mit 8 oder mehr', base(s.stress.n)]]);
   }
   if (on('sleep')) {
-  await sub('Schlaf'); await nums([[s.sleep.dur === null ? null : C.dur(s.sleep.dur), 'Ø Schlafdauer', base(s.sleep.durN)], [s.sleep.q === null ? null : C.de(s.sleep.q), 'Ø Qualität (1–10)', base(s.sleep.qN)]]);
+  await sub('Mein Schlaf'); await nums([[s.sleep.dur === null ? null : C.dur(s.sleep.dur), 'Ø Schlafdauer', base(s.sleep.durN)], [s.sleep.q === null ? null : C.de(s.sleep.q), 'Ø Qualität (1–10)', base(s.sleep.qN)]]);
   }
   if (on('water')) {
   await sub('Trinken'); await nums([[s.water.avg === null ? null : C.liter(s.water.avg), 'Ø am Tag', base(s.water.n)], [s.water.sum === null ? null : C.liter(s.water.sum), 'gesamt', base(s.water.n)]]);
   }
   if (on('meal')) {
   await sub('Essen'); await nums(s.meal.how.map((h) => [s.meal.howN ? h.count + '×' : null, h.name, base(s.meal.howN)]));
+  const mc = s.meal.cost; if (mc.n) await nums([...mc.by.map((x) => [x.sum === null ? null : C.euro(x.sum), x.name + ', Kosten', base(x.n)]), [C.euro(mc.sum), 'Zusammen', base(mc.n)]]);
   if (s.meal.top.length) await para(s.meal.top.slice(0, 10).map((t) => (t.count > 1 ? `${t.text} (${t.count}×)` : t.text)).join(', '), INK, 600, 30);
   }
   if (on('weather')) {
@@ -141,7 +142,7 @@ export async function makeBook({ entries, photos, week = [], full, color, off = 
     await page('Freunde'); await nums([[s.friends.days, 'Tage mit Freunden', base(s.friends.n)]]);
     for (const [t, l] of [['Mit wem am meisten', s.friends.who], ['Das habt ihr gemacht', s.friends.acts]]) if (l.length) { await sub(t); for (const x of l.slice(0, 15)) await para(`${x.name}: ${x.count === 1 ? '1 Tag' : x.count + ' Tage'}`, INK, 600, 30); y += 14; }
   }
-  if (s.spend.sum) {
+  if (on('spend') && s.spend.sum) {
     await page('Ausgaben'); await nums([[C.euro(s.spend.sum), 'Ausgegeben', base(s.spend.sumN)], [s.spend.free, 'Tage ohne Ausgaben', base(s.spend.n)]]);
     for (const x of s.spend.by.filter((x) => x.total).slice(0, 25)) await para(`${x.name}: ${C.euro(x.total)}`, INK, 600, 30);
   }

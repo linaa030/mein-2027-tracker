@@ -64,6 +64,20 @@ export const cents = (t) => { let s = t.replace(/[\s€]/g, ''); if (/^\d{1,3}(\
 export const euro = (c) => `${(c / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
 /** YouTube und Twitch: geschaut ja/nein und beliebig viele Kanäle. */
 const watched = (o, item) => ({ has: typeof o?.has === 'boolean' ? o.has : null, list: Array.isArray(o?.list) ? o.list.map((x) => ({ who: str(x?.who), ...item(x) })) : [] });
+/** Essen eines Tages; `how` ist die Zubereitung, place und cents gibt es nur bei Bestellt und Auswärts. */
+const meals = (e) => {
+  const one = (x) => ({ who: str(x?.who), how: MEALS.includes(x?.how) ? x.how : null, place: str(x?.place), cents: int(x?.cents, 0, 99999999), recipe: str(x?.recipe) });
+  if (Array.isArray(e?.meal?.list)) return { list: e.meal.list.map(one) };
+  const x = one({ who: e?.meal, how: e?.mealHow, recipe: e?.recipe });
+  return { list: x.who || x.how || x.recipe ? [x] : [] };
+};
+export const paid = (how) => how === MEALS[1] || how === MEALS[2];
+/** Alle Mittagsschläfchen eines Tages zusammen in Minuten */
+export const napMin = (e) => (e.nap.none ? null : e.nap.list.reduce((a, x) => a + (minutes(x) || 0), 0) || null);
+/** Was beim Essen bezahlt wurde, als Ausgaben; wird nirgends doppelt gespeichert. */
+export const foodSpend = (e) => e.meal.list.filter((x) => paid(x.how) && x.cents).map((x) => ({ who: x.how === MEALS[1] ? 'Lieferessen' : 'Essen gegangen', cents: x.cents }));
+/** Ausgaben eines Tages samt Essen */
+export const spendOf = (e) => { const f = foodSpend(e); return f.length ? { has: true, list: [...(e.spend.has ? e.spend.list : []), ...f] } : e.spend; };
 /** Bringt jeden Eintrag (neu, geladen oder importiert) in eine gültige Form. Fehlendes bleibt null. */
 export function normalize(e, date) {
   const h = e?.head || {}, n = e?.nap || {}, w = e?.weather || {}, sl = e?.sleep || {}, so = e?.song || {}, qu = e?.quote || {}, vi = e?.video || {}, st = e?.stream || {}, cy = e?.cycle || {};
@@ -82,12 +96,12 @@ export function normalize(e, date) {
       types: Array.isArray(h.types) ? PAINS.filter((t) => h.types.includes(t)) : [], note: str(h.note),
     },
     selfcare: str(e?.selfcare),
-    meal: str(e?.meal), mealHow: MEALS.includes(e?.mealHow) ? e.mealHow : null, recipe: str(e?.recipe),
+    meal: meals(e), // früher ein Essen je Tag, jetzt beliebig viele
     weather: {
       temp: num(w.temp, -90, 70), desc: str(w.desc),
       tempManual: w.tempManual === true, descManual: w.descManual === true,
     },
-    nap: { none: n.none === true, h: int(n.h, 0, 5), m: int(n.m, 0, 59) },
+    nap: { none: n.none === true, list: (Array.isArray(n.list) ? n.list : [n]).map((x) => ({ h: int(x?.h, 0, 5), m: int(x?.m, 0, 59) })).filter((x, i) => Array.isArray(n.list) || x.h !== null || x.m !== null) },
     family: (old ? [str(e?.oski), str(e?.jan)] : [e.family, str(e?.familyBest)]).filter(Boolean).join('\n'),
     familyStar: e?.familyStar === true || (old && (e?.oskiStar === true || e?.janStar === true)),
     cycle: { has: typeof cy.has === 'boolean' ? cy.has : null, flow: int(cy.flow, 0, 3), sym: Array.isArray(cy.sym) ? SYMPTOMS.filter((t) => cy.sym.includes(t)) : [], note: str(cy.note) },
@@ -122,7 +136,7 @@ export const age = (b) => (b.y && b.y < 2027 ? 2027 - b.y : null);
 /** Räumt vor dem Speichern auf: ausgeblendete Angaben werden nicht mitgespeichert. */
 export function tidy(d) {
   const e = normalize(structuredClone(d), d.date);
-  for (const f of ['selfcare', 'meal', 'recipe', 'family', 'favwhy']) e[f] = e[f].trim();
+  for (const f of ['selfcare', 'family', 'favwhy']) e[f] = e[f].trim();
   for (const g of ['song', 'quote', 'video', 'stream']) for (const f in e[g]) e[g][f] = e[g][f].trim();
   e.head.note = e.head.note.trim(); e.weather.desc = e.weather.desc.trim();
   if (e.head.has !== true) Object.assign(e.head, { level: null, h: null, m: null, types: [], note: '' });
@@ -133,23 +147,24 @@ export function tidy(d) {
   }
   e.todo.list = e.todo.list.map((x) => ({ ...x, who: x.who.trim() })).filter((x) => x.who);
   e.event.list = e.event.list.map((x) => ({ who: x.who.trim(), place: x.place.trim(), with: x.with.trim(), note: x.note.trim() })).filter((x) => x.who || x.place || x.with || x.note);
-  if (e.nap.none) e.nap.h = e.nap.m = null;
+  e.meal.list = e.meal.list.map((x) => ({ who: x.who.trim(), how: x.how, place: paid(x.how) ? x.place.trim().replace(/\s+/g, ' ') : '', cents: paid(x.how) ? x.cents : null, recipe: x.recipe.trim() })).filter((x) => x.who || x.how || x.recipe);
+  e.nap.list = e.nap.none ? [] : e.nap.list.filter((x) => x.h !== null || x.m !== null);
   if (!e.family) e.familyStar = false;
   return e;
 }
 export const filled = {
   mood: (e) => e.mood !== null, rating: (e) => e.rating !== null, stress: (e) => e.stress !== null, friends: (e) => e.friends.has !== null, spend: (e) => e.spend.has !== null, poop: (e) => e.poop !== null,
   sleep: (e) => e.sleep.h !== null || e.sleep.m !== null || e.sleep.q10 !== null, water: (e) => e.water !== null,
-  head: (e) => e.head.has !== null, selfcare: (e) => !!e.selfcare, meal: (e) => !!(e.meal || e.mealHow || e.recipe),
+  head: (e) => e.head.has !== null, selfcare: (e) => !!e.selfcare, meal: (e) => e.meal.list.some((x) => x.who || x.how || x.recipe),
   weather: (e) => e.weather.temp !== null || !!e.weather.desc,
-  nap: (e) => e.nap.none || e.nap.h !== null || e.nap.m !== null, family: (e) => !!e.family, yt: (e) => e.yt.has !== null, cycle: (e) => e.cycle.has !== null || e.cycle.sym.length > 0 || !!e.cycle.note, tw: (e) => e.tw.has !== null,
+  nap: (e) => e.nap.none || e.nap.list.some((x) => x.h !== null || x.m !== null), family: (e) => !!e.family, yt: (e) => e.yt.has !== null, cycle: (e) => e.cycle.has !== null || e.cycle.sym.length > 0 || !!e.cycle.note, tw: (e) => e.tw.has !== null,
   series: (e) => e.series.has !== null, film: (e) => e.film.has !== null, audio: (e) => e.audio.has !== null, event: (e) => e.event.list.length > 0, todo: (e) => e.todo.list.some((x) => !x.from || x.done), sport: (e) => e.sport.has !== null, craft: (e) => e.craft.has !== null,
   song: (e) => Object.values(e.song).some(Boolean), favday: (e) => e.favday !== null || !!e.favwhy, quote: (e) => Object.values(e.quote).some(Boolean),
   video: (e) => Object.values(e.video).some(Boolean), stream: (e) => Object.values(e.stream).some(Boolean),
 };
 export const isEmpty = (e) => !Object.values(filled).some((f) => f(e)) && !e.todo.list.length && !e.weather.tempManual && !e.weather.descManual;
 /** Kopie ohne die Angaben ausgeblendeter Tracker; gespeichert bleibt alles. */
-const PARTS = { meal: ['meal', 'mealHow', 'recipe'], family: ['family', 'familyStar'], favday: ['favday', 'favwhy'] };
+const PARTS = { family: ['family', 'familyStar'], favday: ['favday', 'favwhy'] };
 export const without = (e, off) => { const n = normalize({}, e.date), o = { ...e }; for (const id of off) for (const f of PARTS[id] || [id]) o[f] = n[f]; return o; };
 /** Offene Aufgaben vergangener Tage nach heute holen. `from` ist der Tag, an dem sie notiert wurden; übernommen allein zählt nicht als erfasst. */
 export function carryTodos(list, date) {
@@ -236,29 +251,39 @@ function friendStats(l) {
   const met = l.filter((e) => e.friends.has), day = (e, f) => [...new Map(e.friends.list.flatMap(f).map((n) => [n.toLocaleLowerCase('de'), n])).values()];
   return { n: l.length, days: l.length ? met.length : null, who: top(met.flatMap((e) => day(e, (x) => people(x.with)))).list, acts: top(met.flatMap((e) => day(e, (x) => [...x.acts, x.who].filter(Boolean)))).list, list: met.flatMap((e) => e.friends.list.map((x) => ({ date: e.date, what: [...x.acts, x.who].filter(Boolean).join(', '), with: x.with }))) };
 }
+/** Was Bestellen und Essengehen gekostet hat; Essen ohne Betrag zählt nicht als 0 €. */
+function mealCost(dish, daysOf) {
+  const l = dish.filter((x) => x.cents !== null), sum = (a) => a.reduce((t, x) => t + x.cents, 0), at = new Map();
+  for (const x of l.filter((x) => x.place)) { const k = x.place.toLocaleLowerCase('de'), o = at.get(k) || { name: x.place, count: 0 }; o.count += x.cents; at.set(k, o); }
+  return { n: daysOf(l), sum: l.length ? sum(l) : null, by: [[MEALS[1], 'Lieferessen'], [MEALS[2], 'Essen gegangen']].map(([h, name]) => { const a = l.filter((x) => x.how === h); return { name, sum: a.length ? sum(a) : null, n: daysOf(a) }; }), places: [...at.values()].filter((x) => x.count).sort((a, b) => b.count - a.count) };
+}
 export function stats(list) {
   const L = [...list].sort((a, b) => (a.date < b.date ? -1 : 1));
   const has = (k) => L.filter(filled[k]);
+  const SP = L.map((e) => ({ ...e, spend: spendOf(e) }));
   const mood = has('mood'), poop = has('poop'), head = has('head'), care = has('selfcare'), meal = has('meal');
   const pain = head.filter((e) => e.head.has);
   const lev = pain.filter((e) => e.head.level !== null), pd = pain.filter((e) => minutes(e.head));
   const temps = L.filter((e) => e.weather.temp !== null), descs = L.filter((e) => e.weather.desc);
-  const none = L.filter((e) => e.nap.none), slept = L.filter((e) => !e.nap.none && minutes(e.nap));
+  const none = L.filter((e) => e.nap.none), slept = L.filter(napMin);
   const lain = L.filter((e) => minutes(e.sleep)), rated = L.filter((e) => e.sleep.q10 !== null), water = has('water');
-  const how = L.filter((e) => e.mealHow);
+  const dish = meal.flatMap((e) => e.meal.list.map((x) => ({ date: e.date, ...x }))), daysOf = (l) => new Set(l.map((x) => x.date)).size;
   const ext = (s) => temps.reduce((a, e) => (!a || s * e.weather.temp > s * a.weather.temp ? e : a), null);
   return {
     n: L.filter(byHand).length,
     mood: { n: mood.length, top: MOODS.map((m) => ({ ...m, count: mood.filter((e) => e.mood === m.id).length })).filter((m) => m.count).sort((a, b) => b.count - a.count) },
     rating: { n: has('rating').length, avg: avg(has('rating').map((e) => e.rating)), top: has('rating').length ? has('rating').filter((e) => e.rating >= 9).length : null },
     stress: { n: has('stress').length, avg: avg(has('stress').map((e) => e.stress)), high: has('stress').length ? has('stress').filter((e) => e.stress >= 8).length : null },
-    friends: friendStats(has('friends')), spend: { ...watchStats(L, 'spend', (x) => x.cents, 'Ohne Angabe'), free: has('spend').length ? has('spend').filter((e) => !e.spend.has).length : null },
+    friends: friendStats(has('friends')), spend: { ...watchStats(SP, 'spend', (x) => x.cents, 'Ohne Angabe'), free: SP.some(filled.spend) ? SP.filter((e) => e.spend.has === false).length : null },
     poop: { n: poop.length, sum: poop.length ? poop.reduce((a, e) => a + e.poop, 0) : null },
     head: { n: head.length, days: head.length ? pain.length : null, level: avg(lev.map((e) => e.head.level)), levelN: lev.length, dur: avg(pd.map((e) => minutes(e.head))), durN: pd.length, types: tally(pain.flatMap((e) => e.head.types)) },
     care: { n: care.length, items: tally(care.flatMap((e) => e.selfcare.split(/[\n,;]+/))) },
-    meal: { n: meal.length, howN: how.length, how: MEALS.map((m, i) => ({ name: MEAL_STAT[i], count: how.filter((e) => e.mealHow === m).length })), list: meal, textN: meal.filter((e) => e.meal).length, top: tally(meal.flatMap((e) => e.meal.split(/[\n,;+]+/))) },
+    meal: {
+      n: meal.length, howN: daysOf(dish.filter((x) => x.how)), how: MEALS.map((m, i) => ({ name: MEAL_STAT[i], count: dish.filter((x) => x.how === m).length })),
+      list: dish, textN: daysOf(dish.filter((x) => x.who)), top: tally(dish.flatMap((x) => x.who.split(/[\n,;+]+/))), cost: mealCost(dish, daysOf),
+    },
     weather: { n: temps.length, avg: avg(temps.map((e) => e.weather.temp)), min: ext(-1), max: ext(1), descN: descs.length, desc: tally(descs.map((e) => e.weather.desc)) },
-    nap: { n: none.length + slept.length, slept: slept.length, avg: avg(slept.map((e) => minutes(e.nap))), none: none.length + slept.length ? none.length : null },
+    nap: { n: none.length + slept.length, slept: slept.length, avg: avg(slept.map(napMin)), none: none.length + slept.length ? none.length : null },
     sleep: { n: has('sleep').length, durN: lain.length, dur: avg(lain.map((e) => minutes(e.sleep))), qN: rated.length, q: avg(rated.map((e) => e.sleep.q10)) },
     water: { n: water.length, avg: avg(water.map((e) => e.water)), sum: water.length ? water.reduce((a, e) => a + e.water, 0) : null },
     tops: [['Interpreten', 'song', 'artist'], ['Podcasts', 'quote', 'podcast']].map(([name, g, f]) => ({ name, id: g, ...top(has(g).map((e) => e[g][f])) })).filter((t) => t.n),
@@ -268,7 +293,7 @@ export function stats(list) {
     sport: watchStats(L, 'sport', minutes, 'Ohne Angabe'), craft: watchStats(L, 'craft', () => null, 'Ohne Angabe'),
     todos: L.flatMap((e) => e.todo.list.map((x) => ({ date: e.date, ...x }))),
     events: L.flatMap((e) => e.event.list.map((x) => ({ date: e.date, ...x }))),
-    recipes: L.filter((e) => e.recipe), family: has('family'),
+    recipes: dish.filter((x) => x.recipe).map((x) => ({ date: x.date, meal: x.who, recipe: x.recipe })), family: has('family'),
   };
 }
 
