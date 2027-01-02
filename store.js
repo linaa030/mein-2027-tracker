@@ -30,6 +30,8 @@ export const loadAll = async () => {
   return { entries: e.filter((x) => isDay(x.date)).map((x) => normalize(x, x.date)), photos: p, settings: s.find((x) => x.id === 'app') || { id: 'app' } };
 };
 export const putEntry = (e) => write(['entries'], (s) => s.put(e));
+/** Mehrere Tage in einem Rutsch: entweder alle oder keiner */
+export const putDays = (put, del) => write(['entries'], (s) => { put.forEach((e) => s.put(e)); del.forEach((d) => s.delete(d)); });
 export const delEntry = (date) => write(['entries'], (s) => s.delete(date));
 export const putSettings = (o) => write(['settings'], (s) => s.put(o));
 export const putPhoto = (meta, buf) => write(['photos', 'full'], (p, f) => { p.put(meta); if (buf) f.put({ id: meta.id, buf }); });

@@ -14,7 +14,7 @@ const TRACKERS = [
   { id: 'cycle', name: 'Zyklus' },
   { id: 'water', name: 'Trinken' }, { id: 'meal', name: 'Essen' },
   { id: 'nap', name: 'Mittagsschläfchen' }, { id: 'selfcare', name: 'Me Time' },
-  { id: 'sport', name: 'Bewegung' },
+  { id: 'sport', name: 'Bewegung' }, { id: 'todo', name: 'To-do' },
   { id: 'family', name: 'Lieblingsmomente' }, { id: 'event', name: 'Besondere Tage' }, { id: 'weather', name: 'Wetter' },
   { id: 'yt', name: 'YouTube' }, { id: 'tw', name: 'Twitch' },
   { id: 'series', name: 'Serien' }, { id: 'film', name: 'Filme' }, { id: 'audio', name: 'Hörbücher' },
@@ -75,9 +75,17 @@ async function handOver(blob, name, text) {
 function busy(text) { const d = $('#dlg'); d.oncancel = (e) => e.preventDefault(); if (!d.open) d.showModal(); d.innerHTML = `<h2>Einen Moment …</h2><p id="bt">${esc(text)}</p>`; }
 
 /* ---------- Tag laden und speichern ---------- */
+/** Nicht erledigte Aufgaben wandern mit, bis sie abgehakt oder gelöscht sind. */
+function carry() {
+  const t = C.today(); if (!C.isDay(t) || isOff('todo')) return;
+  const l = C.carryTodos([...entries.values()], t); if (!l) return;
+  const before = l.map((e) => [e.date, entries.get(e.date)]), del = l.filter(C.isEmpty).map((e) => e.date), put = l.filter((e) => !C.isEmpty(e));
+  put.forEach((e) => entries.set(e.date, e)); del.forEach((d) => entries.delete(d));
+  S.putDays(put, del).catch(() => before.forEach(([d, e]) => (e ? entries.set(d, e) : entries.delete(d))));
+}
 function openDay(date) {
   if (draft?.date === date) return;
-  flush();
+  flush(); draft = null; carry();
   draft = structuredClone(entries.get(date) || C.normalize({}, date)); dirty = false; recipeOpen = false;
   tempText = draft.weather.temp === null ? '' : String(draft.weather.temp).replace('.', ',');
 }
@@ -151,7 +159,7 @@ const watch = (g, name, amount) => (d, bare) => {
   return (bare ? '' : `<label class="f">Hast du ${name} geschaut?</label><div class="opts two" role="radiogroup" aria-label="${name} geschaut">${opt(`data-seen="${g}:0"`, o.has === false, 'Nein')}${opt(`data-seen="${g}:1"`, o.has === true, 'Ja')}</div>`)
     + (o.has ? o.list.map((x, i) => `<div class="ent" role="group" aria-label="Kanal ${i + 1}"><div class="dh"><label for="t-${g}.list.${i}.who">Kanal</label>${o.list.length > 1 ? `<button class="clr" data-drop="${g}:${i}" aria-label="Kanal ${i + 1} entfernen">${icon('x')}</button>` : ''}</div><input class="txt" id="t-${g}.list.${i}.who" data-text="${g}.list.${i}.who" list="dl-${g}" autocomplete="off" value="${esc(x.who)}">${amount(`${g}.list.${i}`, x)}</div>`).join('') + known(g) + `<button class="link" data-more="${g}">${icon('plus')}Weiteren Kanal hinzufügen</button>` : '');
 };
-const blank = (g) => ({ yt: { who: '', n: null }, tw: { who: '', h: null, m: null }, series: { who: '', n: null, done: false, stars: null }, film: { who: '', stars: null }, event: { who: '', place: '', note: '' }, sport: { who: '', h: null, m: null }, friends: { who: '', acts: [], with: '' }, spend: { who: '', cents: null }, audio: { who: '', h: null, m: null, done: false, stars: null } })[g];
+const blank = (g) => ({ yt: { who: '', n: null }, tw: { who: '', h: null, m: null }, series: { who: '', n: null, done: false, stars: null }, film: { who: '', stars: null }, event: { who: '', place: '', note: '' }, todo: { who: '', done: false, from: null }, sport: { who: '', h: null, m: null }, friends: { who: '', acts: [], with: '' }, spend: { who: '', cents: null }, audio: { who: '', h: null, m: null, done: false, stars: null } })[g];
 Object.assign(SEC, {
   yt: watch('yt', 'YouTube', (p, x) => `<label class="f">Wie viele Videos?</label>${stepper(p + '.n', x.n, 'Videos', '', false, 99)}`),
   tw: watch('tw', 'Twitch', (p, x) => duration(p, x, 24)),
@@ -175,6 +183,10 @@ Object.assign(SEC, {
   friends: media('friends', 'Hast du Freunde getroffen?', 'Weiteres Treffen hinzufügen', () => '', friend),
   spend: media('spend', 'Hast du Geld ausgegeben?', 'Weitere Ausgabe hinzufügen', money, pick('spend', 'Wofür?', 'Für etwas anderes?')),
   stress: (d) => `<label class="f">Wie gestresst warst du?</label><div class="ten" role="radiogroup" aria-label="Stresslevel von 1 bis 10">${Array.from({ length: 10 }, (_, i) => `<button role="radio" aria-checked="${d.stress === i + 1}" data-stress="${i + 1}">${i + 1}</button>`).join('')}</div><p class="msg">1 ist ganz entspannt, 10 ist sehr gestresst.</p>`,
+  todo: (d) => {
+    const l = d.todo.list; if (!l.length) l.push(blank('todo'));
+    return `<ul class="todo">${l.map((x, i) => `<li class="${x.done ? 'done' : ''}"><button role="checkbox" aria-checked="${x.done}" aria-label="Erledigt: ${esc(x.who) || 'Aufgabe'}" data-done="todo.list.${i}">${icon('check')}</button><textarea rows="1" id="t-todo.list.${i}.who" data-text="todo.list.${i}.who" aria-label="Aufgabe ${i + 1}" enterkeyhint="next">${esc(x.who)}</textarea><button class="clr" data-drop="todo:${i}" aria-label="Aufgabe ${i + 1} entfernen">${icon('x')}</button></li>`).join('')}</ul><button class="link" data-more="todo">${icon('plus')}Aufgabe hinzufügen</button>`;
+  },
   event: (d) => d.event.list.map((x, i) => `<div class="ent" role="group" aria-label="Event ${i + 1}"><div class="dh"><label for="t-event.list.${i}.who">Was war los?</label><button class="clr" data-drop="event:${i}" aria-label="Event ${i + 1} entfernen">${icon('x')}</button></div><input class="txt" id="t-event.list.${i}.who" data-text="event.list.${i}.who" autocomplete="off" placeholder="Hochzeit, Familienfest, Konzert …" value="${esc(x.who)}">${field(`event.list.${i}.place`, x.place, 'Wo?')}<label class="f" for="t-event.list.${i}.note">Wie war’s?</label>${area(`event.list.${i}.note`, x.note, 'Wie war’s?')}</div>`).join('') + `<button class="link" data-more="event">${icon('plus')}${d.event.list.length ? 'Weiteres' : 'Besonderes'} Event einfügen</button>`,
   series: media('series', 'Hast du eine Serie geschaut?', 'Weitere Serie hinzufügen', (p, x) => `<label class="f">Wie viele Folgen?</label>${stepper(p + '.n', x.n, 'Folgen', '', false, 99)}${ending(p, x, 'Zu Ende geschaut', 'Wie fandest du sie?')}`),
   film: media('film', 'Hast du einen Film geschaut?', 'Weiteren Film hinzufügen', (p, x) => rate(p, x.stars, 'Wie fandest du ihn?')),
@@ -371,6 +383,10 @@ function cycleYear() {
 const weeks = (n) => (n === 1 ? 'aus 1 Woche' : `aus ${n} Wochen`);
 const join = (...a) => a.filter(Boolean).map(esc).join(', ');
 const eventLi = (x) => `<li>${dlink(x.date)}<span class="t"><strong>${esc(x.who || 'Ohne Titel')}</strong>${x.place ? `<em>${esc(x.place)}</em>` : ''}${x.note ? `<span class="en">${esc(x.note)}</span>` : ''}</span></li>`;
+const todoCard = (s, yr) => {
+  const l = s.todos, open = l.filter((x) => !x.done), days = new Set(l.map((x) => x.date)).size;
+  return card('To-do', l.length ? `<div class="nums">${num('Erledigt', l.length - open.length, `von ${l.length === 1 ? '1 Aufgabe' : l.length + ' Aufgaben'}`)}${num('Noch offen', open.length, on(days))}</div>${!yr && open.length ? `<div class="ch"><h3>Noch offen</h3>${more(open.map((x) => `<li>${dlink(x.date)}<span class="t">${esc(x.who)}</span></li>`), 6, 'Weitere')}</div>` : ''}` : none());
+};
 const eventCard = (s) => card('Besondere Tage', s.events.length ? `<div class="nums">${num(s.events.length === 1 ? 'Fest oder Event' : 'Feste und Events', s.events.length, '')}</div><div class="ch">${more(s.events.map(eventLi), 12, 'Weitere')}</div>` : none());
 const sportCard = (s) => watchCard('Bewegung', s.sport, 'Zeit gesamt', C.dur, C.dur, ['Tage mit Bewegung', 'Das hast du gemacht', 'Weitere']);
 const dayBars = (l, n = 8) => hbars(l.slice(0, n).map((x) => ({ ...x, txt: daysTxt(x.count) })), l[0].count);
@@ -415,7 +431,7 @@ function month(m) {
     family: card('Lieblingsmomente', highlights(s.family, 'family')),
     weather: card('Wetter', N.weather + line('Temperatur im Verlauf', temps, ks.length, ['1.', ks.length + '.'])),
     yt: ytCard(s), tw: twCard(s), ...mediaCards(s), friends: friendCard(s), spend: card('Ausgaben', N.spend + spendBy(s) + (s.spend.sum ? daily('Ausgaben je Tag', ks, ax, daySum, C.euro, 'var(--btn)') : '')), stress: card('Stresslevel', N.stress + (s.stress.n ? daily('Stress je Tag', ks, ax, (e) => e.stress, String, 'var(--btn)') : '')),
-    event: eventCard(s), sport: sportCard(s), ...weekly(s),
+    event: eventCard(s), todo: todoCard(s), sport: sportCard(s), ...weekly(s),
   };
   return `<header class="bar">${nav(m > 1 && 'monat-' + (m - 1), 'left', 'Vorheriger Monat')}<div><h1>${C.MONTHS[m - 1]}</h1><span class="soft">${s.n ? (s.n === 1 ? '1 erfasster Tag' : s.n + ' erfasste Tage') : '2027'}</span></div>${nav(m < 12 && 'monat-' + (m + 1), 'right', 'Nächster Monat')}</header>${bdayMonth(m)}${isOff('mood') ? vs : ''}${stack(cards)}${card('Fotocollage', pics.length ? mosaic(pics) : none('Noch keine Fotos.'))}`;
 }
@@ -438,7 +454,7 @@ function year() {
     nap: card('Mittagsschläfchen', N.nap + (s.nap.slept ? columns('Ø Dauer je Monat in Minuten', ms.map((o, i) => ({ ax: ini[i], lab: o.s.nap.avg ? Math.round(o.s.nap.avg) : '', tip: `${o.n}: ${o.s.nap.avg ? `${C.dur(o.s.nap.avg)} (${on(o.s.nap.slept)})` : 'nicht erfasst'}`, parts: o.s.nap.avg ? [{ v: o.s.nap.avg, color: '#A56BC6' }] : [] }))) : '')),
     yt: ytCard(s), tw: twCard(s), ...mediaCards(s, true), friends: friendCard(s, true), spend: card('Ausgaben', N.spend + spendBy(s) + (s.spend.sum ? columns('Ausgaben je Monat in Euro', ms.map((o, i) => ({ ax: ini[i], lab: o.s.spend.sum ? C.de(o.s.spend.sum / 100, 0) : '', tip: `${o.n}: ${o.s.spend.sum === null ? 'nicht erfasst' : `${C.euro(o.s.spend.sum)} (${on(o.s.spend.sumN)})`}`, parts: o.s.spend.sum ? [{ v: o.s.spend.sum, color: 'var(--btn)' }] : [] }))) : '')),
     stress: card('Stresslevel', N.stress + (s.stress.n ? columns('Ø Stress je Monat', ms.map((o, i) => ({ ax: ini[i], lab: o.s.stress.avg === null ? '' : C.de(o.s.stress.avg), tip: `${o.n}: ${o.s.stress.avg === null ? 'nicht erfasst' : `${C.de(o.s.stress.avg)} (${on(o.s.stress.n)})`}`, parts: o.s.stress.avg === null ? [] : [{ v: o.s.stress.avg, color: 'var(--btn)' }] }))) : '')),
-    event: eventCard(s), sport: sportCard(s), ...weekly(s, true),
+    event: eventCard(s), todo: todoCard(s, true), sport: sportCard(s), ...weekly(s, true),
   };
   return `<header class="hero" style="padding-bottom:26px"><h1>Mein 2027</h1>${yearHeart()}<p>${s.n ? `${s.n} von 365 Tagen festgehalten` : 'Dein Erinnerungsbuch füllt sich mit jedem Tag'}</p><button class="go" data-act="pdf">Als PDF sichern</button></header>${stack(cards)}${card('Fotocollage', pics.length ? mosaic(pics) + `<a class="link" href="#collage">Alle Fotos ansehen${icon('right')}</a>` : none('Noch keine Fotos.'))}`;
 }
@@ -497,7 +513,7 @@ function route() {
   if ((m = h.match(/^tag-(\d{4}-\d\d-\d\d)$/)) && okDay(m[1])) { html = checkin(m[1]); cur = 'tag'; }
   else if ((m = h.match(/^tracker-([a-z]+)-(\d{4}-\d\d-\d\d)$/)) && okDay(m[2]) && trackersOn(m[2]).some((x) => x.id === m[1] || (m[1] === 'media' && MEDIA.includes(x.id)))) { html = tracker(m[1], m[2]); cur = 'tag'; }
   else {
-    const was = dirty ? save(true) : null; draft = null;
+    const was = dirty ? save(true) : null; draft = null; carry();
     if (updated) { updated = false; Promise.resolve(was).then(() => location.reload()); return; }
     if ((m = h.match(/^monat-(\d+)$/)) && m[1] >= 1 && m[1] <= 12) { html = month(+m[1]); cur = 'monat'; }
     else if (h === 'jahr') { html = year(); cur = 'jahr'; } else if (h === 'collage') { html = collage(); cur = 'collage'; } else if (h === 'mehr') html = more_(); else if (h === 'liste') { if (last !== h) listBack = last === 'mehr' ? 'mehr' : 'start'; html = trackerList(); } else if (h === 'medien') { if (last !== h) mediaBack = last === 'mehr' || /^(tag|tracker)-/.test(last) ? last : 'start'; html = mediaPick(); } else if (h === 'geburtstage') { if (last !== h) bdayBack = last === 'mehr' ? 'mehr' : 'start'; html = birthdays(); } else html = home();
@@ -545,6 +561,13 @@ function setTemp(text) {
   const m = $('#wmsg'), bad = text.trim() && v === null && !/^[-−–]$/.test(text.trim());
   m.textContent = bad ? 'Bitte eine Zahl eingeben, zum Beispiel −3,5.' : ''; m.classList.toggle('bad', !!bad);
 }
+/** Enter in einer Aufgabe: gleich die nächste schreiben */
+document.addEventListener('keydown', (ev) => {
+  const k = ev.target.dataset?.text; if (ev.key !== 'Enter' || ev.isComposing || !k?.startsWith('todo.') || !draft) return;
+  ev.preventDefault(); const l = draft.todo.list, i = +k.split('.')[2]; if (!l[i].who.trim()) return;
+  if (!l[i + 1] || l[i + 1].who) { l.splice(i + 1, 0, blank('todo')); dirty = true; redraw('todo'); }
+  $(`[id="t-todo.list.${i + 1}.who"]`).focus();
+});
 document.addEventListener('change', (ev) => {
   if (ev.target.dataset.eur && draft) { const e = ev.target, v = C.cents(e.value); if (v === null && e.value.trim()) toast('Bitte einen Betrag wie 12,50 eingeben'); e.value = v === null ? '' : C.euro(v).replace(' €', ''); return; }
   const e = ev.target;
@@ -597,7 +620,7 @@ document.addEventListener('click', async (ev) => {
     if (d.sym) { const l = draft.cycle.sym; put('cycle.sym', l.includes(d.sym) ? l.filter((x) => x !== d.sym) : [...l, d.sym]); return redraw('cycle'); }
     if (d.seen) { const [g, v] = d.seen.split(':'), on = v === '1'; put(g + '.has', draft[g].has === on ? null : on); return redraw(g); }
     if (d.rate) { const [p, v] = d.rate.split(':'); put(p + '.stars', at(p).stars === +v ? null : +v); return redraw(p.split('.')[0]); }
-    if (d.done) { put(d.done + '.done', !at(d.done).done); return redraw(d.done.split('.')[0]); }
+    if (d.done) { if (d.done.startsWith('todo.') && !at(d.done).who.trim()) return; put(d.done + '.done', !at(d.done).done); return redraw(d.done.split('.')[0]); }
     if (d.more) { draft[d.more].list.push(blank(d.more)); redraw(d.more); if (PICK[d.more] || d.more === 'friends') return; return $(`[id="t-${d.more}.list.${draft[d.more].list.length - 1}.who"]`).focus(); }
     if (d.drop) { const [g, i] = d.drop.split(':'); draft[g].list.splice(+i, 1); dirty = true; return redraw(g); }
     if (d.level) { put('head.level', draft.head.level === +d.level ? null : +d.level); return redraw('head'); }

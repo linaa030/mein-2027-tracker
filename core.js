@@ -95,6 +95,7 @@ export function normalize(e, date) {
     sport: watched(e?.sport, (x) => ({ h: int(x?.h, 0, 24), m: int(x?.m, 0, 59) })),
     friends: watched(e?.friends, (x) => ({ acts: Array.isArray(x?.acts) ? ACTS.filter((a) => x.acts.includes(a)) : [], with: str(x?.with) })),
     spend: watched(e?.spend, (x) => ({ cents: int(x?.cents, 0, 99999999) })),
+    todo: { list: (Array.isArray(e?.todo?.list) ? e.todo.list : []).map((x) => ({ who: str(x?.who), done: x?.done === true, from: isDay(x?.from) ? x.from : null })) },
     event: { list: (Array.isArray(e?.event?.list) ? e.event.list : []).map((x) => ({ who: str(x?.who), place: str(x?.place), note: str(x?.note) })) },
     // Wochenrückblick, gehört immer zum Sonntag; favday: 0 = Montag bis 6 = Sonntag
     song: { title: str(so.title), artist: str(so.artist), year: str(so.year) },
@@ -121,6 +122,7 @@ export function tidy(d) {
     for (const x of e[g].list) { x.who = x.who.trim().replace(/\s+/g, ' '); if (x.done === false) x.stars = null; if (x.with) x.with = people(x.with).join(', '); }
     e[g].list = e[g].has ? e[g].list.filter((x) => x.who || [x.n, x.h, x.m, x.stars, x.cents].some((v) => v != null) || x.done || x.acts?.length || x.with) : [];
   }
+  e.todo.list = e.todo.list.map((x) => ({ ...x, who: x.who.trim() })).filter((x) => x.who);
   e.event.list = e.event.list.map((x) => ({ who: x.who.trim(), place: x.place.trim(), note: x.note.trim() })).filter((x) => x.who || x.place || x.note);
   if (e.nap.none) e.nap.h = e.nap.m = null;
   if (!e.family) e.familyStar = false;
@@ -132,14 +134,26 @@ export const filled = {
   head: (e) => e.head.has !== null, selfcare: (e) => !!e.selfcare, meal: (e) => !!(e.meal || e.mealHow || e.recipe),
   weather: (e) => e.weather.temp !== null || !!e.weather.desc,
   nap: (e) => e.nap.none || e.nap.h !== null || e.nap.m !== null, family: (e) => !!e.family, yt: (e) => e.yt.has !== null, cycle: (e) => e.cycle.has !== null || e.cycle.sym.length > 0 || !!e.cycle.note, tw: (e) => e.tw.has !== null,
-  series: (e) => e.series.has !== null, film: (e) => e.film.has !== null, audio: (e) => e.audio.has !== null, event: (e) => e.event.list.length > 0, sport: (e) => e.sport.has !== null,
+  series: (e) => e.series.has !== null, film: (e) => e.film.has !== null, audio: (e) => e.audio.has !== null, event: (e) => e.event.list.length > 0, todo: (e) => e.todo.list.some((x) => !x.from || x.done), sport: (e) => e.sport.has !== null,
   song: (e) => Object.values(e.song).some(Boolean), favday: (e) => e.favday !== null || !!e.favwhy, quote: (e) => Object.values(e.quote).some(Boolean),
   video: (e) => Object.values(e.video).some(Boolean), stream: (e) => Object.values(e.stream).some(Boolean),
 };
-export const isEmpty = (e) => !Object.values(filled).some((f) => f(e)) && !e.weather.tempManual && !e.weather.descManual;
+export const isEmpty = (e) => !Object.values(filled).some((f) => f(e)) && !e.todo.list.length && !e.weather.tempManual && !e.weather.descManual;
 /** Kopie ohne die Angaben ausgeblendeter Tracker; gespeichert bleibt alles. */
 const PARTS = { meal: ['meal', 'mealHow', 'recipe'], family: ['family', 'familyStar'], favday: ['favday', 'favwhy'] };
 export const without = (e, off) => { const n = normalize({}, e.date), o = { ...e }; for (const id of off) for (const f of PARTS[id] || [id]) o[f] = n[f]; return o; };
+/** Offene Aufgaben vergangener Tage nach heute holen. `from` ist der Tag, an dem sie notiert wurden; übernommen allein zählt nicht als erfasst. */
+export function carryTodos(list, date) {
+  const old = list.filter((e) => e.date < date && e.todo.list.some((x) => !x.done)).sort((a, b) => a.date.localeCompare(b.date));
+  if (!old.length) return null;
+  const day = structuredClone(list.find((e) => e.date === date) || normalize({}, date)), now = Date.now(), add = [];
+  for (const e of old) for (const x of e.todo.list) {
+    const from = x.from || e.date, twin = (y) => y.from === from && y.who === x.who;
+    if (!x.done && !day.todo.list.some(twin) && !add.some(twin)) add.push({ who: x.who, done: false, from });
+  }
+  day.todo.list.unshift(...add); day.updatedAt = now;
+  return [day, ...old.map((e) => ({ ...structuredClone(e), todo: { list: e.todo.list.filter((x) => x.done) }, updatedAt: now }))];
+}
 /** Selbst etwas eingetragen? Altes, früher automatisch geholtes Wetter allein zählt nicht als erfasster Tag. */
 export const byHand = (e) => Object.entries(filled).some(([k, f]) => (k === 'weather' ? e.weather.tempManual || e.weather.descManual : true) && f(e));
 /** Minuten gesamt; nichts oder 0:00 gilt als nicht erfasst. */
@@ -243,6 +257,7 @@ export function stats(list) {
     yt: watchStats(L, 'yt', (x) => x.n), tw: watchStats(L, 'tw', minutes),
     series: watchStats(L, 'series', (x) => x.n, 'Ohne Titel'), film: watchStats(L, 'film', () => 1, 'Ohne Titel'), audio: watchStats(L, 'audio', minutes, 'Ohne Titel'),
     sport: watchStats(L, 'sport', minutes, 'Ohne Angabe'),
+    todos: L.flatMap((e) => e.todo.list.map((x) => ({ date: e.date, ...x }))),
     events: L.flatMap((e) => e.event.list.map((x) => ({ date: e.date, ...x }))),
     recipes: L.filter((e) => e.recipe), family: has('family'),
   };
