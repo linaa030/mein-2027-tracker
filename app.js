@@ -21,6 +21,8 @@ const TRACKERS = [
 
 /** Kommen nur sonntags dazu. */
 const WEEKLY = [{ id: 'song', name: 'Song der Woche' }, { id: 'favday', name: 'Lieblingstag der Woche' }, { id: 'quote', name: 'Podcast-Zitat' }, { id: 'video', name: 'YouTube-Video der Woche' }, { id: 'stream', name: 'Twitch-Moment der Woche' }];
+/** Damit startet eine ganz neue App; alles andere lässt sich unter „Tracker anpassen“ dazuschalten. */
+const BASE = ['mood', 'rating', 'sleep', 'cycle', 'water', 'selfcare', 'family'];
 /** Eigene Reihenfolge und ausgeblendete Tracker; neue, noch unbekannte stehen am Ende. */
 const isOff = (id) => !!settings.off?.includes(id);
 const arranged = (list) => { const o = settings.order || [], at = (t) => { const i = o.indexOf(t.id); return i < 0 ? 1e3 + list.indexOf(t) : i; }; return [...list].sort((a, b) => at(a) - at(b)); };
@@ -203,7 +205,7 @@ function home() {
   return `<section class="hero full"><a class="gear" href="#mehr" aria-label="Einstellungen">${icon('gear')}</a><h1>Mein 2027</h1>${yearHeart()}<p>${n ? `${n} von 365 Tagen festgehalten` : 'Jeder Tag färbt ein Feld'}</p><a class="go" href="#tag-${t}">Check-in für heute, ${C.fmtDay(t)}</a></section>
   ${old ? `<a class="wide" style="margin:0 0 22px" href="#mehr">${icon('refresh')}Zeit für eine Sicherung${icon('right')}</a>` : ''}
   ${[t, C.addDays(t, 1)].flatMap((k) => (k <= C.latest() ? bdaysOn(k).map((b) => `<a class="wide" style="margin:0 0 12px" href="#tag-${k}">${icon('cake')}<span>${esc(b.name)} ${turns(b)}</span>${icon('right')}</a>`) : [])).join('')}
-  <section class="blk"><h2>Tracker</h2><div class="tiles">${shown(TRACKERS).map(tile).join('')}<a href="#geburtstage"><span class="dot">${icon('cake')}</span><span>Geburtstage</span></a></div></section>
+  <section class="blk"><h2>Tracker</h2><div class="tiles">${shown(TRACKERS).map(tile).join('')}<a href="#geburtstage"><span class="dot">${icon('cake')}</span><span>Geburtstage</span></a></div>${settings.start === 'neu' ? `<a class="wide" href="#liste">${icon('plus')}Weitere Tracker hinzufügen${icon('right')}</a>` : ''}</section>
   ${C.isSunday(t) && shown(WEEKLY).length ? `<section class="blk"><h2>Deine Woche</h2><div class="tiles wk">${shown(WEEKLY).map(tile).join('')}</div></section>` : ''}
   <section class="blk"><h2>Monate</h2><div class="months">${C.MONTHS.map((m, i) => { const c = monthEntries(i + 1).filter(C.byHand).length; return `<a href="#monat-${i + 1}" class="${i + 1 === mNow ? 'now' : ''}" aria-label="${m}, ${c} erfasste Tage">${m.length > 5 ? m.slice(0, 3) + '.' : m}<small>${c || '–'}</small></a>`; }).join('')}</div></section>
   <section class="blk"><h2>Rückblick</h2><a class="wide" href="#jahr">${icon('year')}Jahresübersicht 2027${icon('right')}</a><a class="wide" href="#collage">${icon('photo')}Fotocollage${icon('right')}</a></section>`;
@@ -406,10 +408,11 @@ function collage() {
 /** Tracker ein- und ausblenden und sortieren. */
 function trackerList() {
   const row = (t, i, l) => { const on = !isOff(t.id); return `<li data-id="${t.id}" class="${on ? '' : 'off'}"><span class="grip" aria-hidden="true">${icon('grip')}</span><span class="n">${esc(t.name)}</span><button data-move="${t.id}:-1" aria-label="${esc(t.name)} nach oben" ${i ? '' : 'disabled'}>${icon('up')}</button><button data-move="${t.id}:1" aria-label="${esc(t.name)} nach unten" ${i < l.length - 1 ? '' : 'disabled'}>${icon('down')}</button><button class="tog" role="switch" aria-checked="${on}" data-show="${t.id}" aria-label="${esc(t.name)} anzeigen"><i></i></button></li>`; };
-  return `<header class="bar">${nav('mehr', 'left', 'Zu den Einstellungen')}<h1>Tracker anpassen</h1><i></i></header>
+  return `<header class="bar">${nav(listBack, 'left', 'Zurück')}<h1>Tracker anpassen</h1><i></i></header>
   ${[['Jeden Tag', TRACKERS], ['Sonntags', WEEKLY]].map(([h, l]) => card(h, `<ul class="sort">${arranged(l).map(row).join('')}</ul>`)).join('')}
   <p class="soft" style="margin:0 4px 6px">Ausgeschaltete Tracker sind nur versteckt. Deine Einträge bleiben gespeichert und sind beim Einschalten wieder da.</p>${settings.order || settings.off?.length ? '<button class="link" style="margin-left:4px" data-act="resetlist">Auf Anfang zurücksetzen</button>' : ''}`;
 }
+let listBack = 'mehr';
 const allOrder = () => [...arranged(TRACKERS), ...arranged(WEEKLY)].map((t) => t.id);
 function redrawList(focus) { const y = scrollY; saveSettings(); route(); scrollTo(0, y); const f = focus && $(focus); if (f && !f.disabled) f.focus({ preventScroll: true }); }
 /** Ziehen am Griff: Die gezogene Zeile bleibt im Dokument, nur ihre Nachbarn wechseln die Seite, sonst bricht iOS die Berührung ab. */
@@ -450,7 +453,7 @@ function route() {
     const was = dirty ? save(true) : null; draft = null;
     if (updated) { updated = false; Promise.resolve(was).then(() => location.reload()); return; }
     if ((m = h.match(/^monat-(\d+)$/)) && m[1] >= 1 && m[1] <= 12) { html = month(+m[1]); cur = 'monat'; }
-    else if (h === 'jahr') { html = year(); cur = 'jahr'; } else if (h === 'collage') { html = collage(); cur = 'collage'; } else if (h === 'mehr') html = more_(); else if (h === 'liste') html = trackerList(); else if (h === 'geburtstage') { if (last !== h) bdayBack = last === 'mehr' ? 'mehr' : 'start'; html = birthdays(); } else html = home();
+    else if (h === 'jahr') { html = year(); cur = 'jahr'; } else if (h === 'collage') { html = collage(); cur = 'collage'; } else if (h === 'mehr') html = more_(); else if (h === 'liste') { if (last !== h) listBack = last === 'mehr' ? 'mehr' : 'start'; html = trackerList(); } else if (h === 'geburtstage') { if (last !== h) bdayBack = last === 'mehr' ? 'mehr' : 'start'; html = birthdays(); } else html = home();
   }
   $('#view').innerHTML = html; fit();
   $('#nav').innerHTML = PAGES.map(([id, ic, l]) => `<a href="#${id === 'tag' ? 'tag-' + t : id === 'monat' ? 'monat-' + C.monthOf(t) : id}" ${cur === id ? 'aria-current="page"' : ''}>${icon(ic)}${l}</a>`).join('');
@@ -631,7 +634,9 @@ async function restore(file) {
     if (!await ask('Wiederherstellen?', `${z.entries.length} Tage und ${z.photos.length} Fotos. Gleiche Tage werden ersetzt, alle anderen bleiben erhalten.`, 'Wiederherstellen')) return;
     busy('Wird übernommen.');
     await S.importZip(z, (i, n) => { $('#bt').textContent = `Foto ${i} von ${n}`; });
-    await load(); if (z.birthdays.length) { const ids = new Set(z.birthdays.map((b) => b.id)); settings.birthdays = [...(settings.birthdays || []).filter((b) => !ids.has(b.id)), ...z.birthdays]; saveSettings(); }
+    const empty = !entries.size; await load();
+    if (empty && settings.off) { settings.off = settings.off.filter((id) => !z.entries.some((e) => C.filled[id](e))); saveSettings(); }
+    if (z.birthdays.length) { const ids = new Set(z.birthdays.map((b) => b.id)); settings.birthdays = [...(settings.birthdays || []).filter((b) => !ids.has(b.id)), ...z.birthdays]; saveSettings(); }
     $('#dlg').close(); toast('Alles wieder da'); route();
   } catch (e) { $('#dlg').close(); ask('Nicht wiederhergestellt', e.message || 'Die Datei konnte nicht gelesen werden.', 'OK', null); }
 }
@@ -658,11 +663,18 @@ async function ics() {
 function theme() { const t = settings.theme; if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; else if (!PREVIEW) delete document.documentElement.dataset.theme;
   const c = colorOf(settings.color), v = cssVars(c); document.documentElement.style.cssText = v; $('meta[name=theme-color]').content = c.light.strip;
   try { localStorage.setItem('farbe', v); } catch { /* nur für den ersten Moment beim Öffnen */ } }
+/** Nur beim allerersten Öffnen ohne irgendwelche Daten; wer die App schon benutzt, behält alles wie es ist. */
+function firstStart() {
+  if (settings.start) return;
+  const fresh = !entries.size && !photos.size && Object.keys(settings).every((k) => k === 'id');
+  settings.start = fresh ? 'neu' : 'alt'; if (fresh) settings.off = [...TRACKERS, ...WEEKLY].map((t) => t.id).filter((id) => !BASE.includes(id));
+  saveSettings();
+}
 async function load() { const a = await S.loadAll(); entries.clear(); photos.clear(); a.entries.forEach((e) => entries.set(e.date, e)); a.photos.forEach((p) => photos.set(p.id, p)); settings = a.settings; theme(); }
 (async () => {
   if (PREVIEW) { const n = $('#note'); n.hidden = false; n.textContent = 'Vorschau zum Ausprobieren. Einträge hier sind nicht dauerhaft sicher.'; }
   history.replaceState(null, '', '#start'); // Beim Öffnen erscheint immer die Startseite
-  try { await load(); } catch { await ask('Speicher nicht verfügbar', 'Die App kann auf diesem Gerät gerade nichts speichern. Im privaten Modus funktioniert sie nicht.', 'OK', null); }
+  try { await load(); firstStart(); } catch { await ask('Speicher nicht verfügbar', 'Die App kann auf diesem Gerät gerade nichts speichern. Im privaten Modus funktioniert sie nicht.', 'OK', null); }
   theme(); route();
   if (!PREVIEW) { navigator.storage?.persist?.(); const sw = navigator.serviceWorker; if (sw?.controller) sw.addEventListener('controllerchange', () => { updated = true; if (!draft) location.reload(); }); sw?.register('sw.js', { updateViaCache: 'none' }).then((r) => { swReg = r; }).catch(() => {}); } // neue Fassung sofort zeigen, aber nie beim Eintragen
 })();
