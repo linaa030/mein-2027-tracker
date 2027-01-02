@@ -21,7 +21,7 @@ const trackersOn = (date) => (C.isSunday(date) ? [...TRACKERS, ...WEEKLY] : TRAC
 const isWeekly = (id) => WEEKLY.some((t) => t.id === id);
 
 const entries = new Map(), photos = new Map(), urls = new Map();
-let settings = { id: 'app' }, draft = null, dirty = false, compare = false, wx = { busy: false, msg: '', bad: false }, tempText = '', addDate = null, addKind = 'family', recipeOpen = false, shownDay = C.today(), tried = null;
+let settings = { id: 'app' }, draft = null, dirty = false, compare = false, wx = { busy: false, msg: '', bad: false }, tempText = '', addDate = null, addKind = 'family', recipeOpen = false, shownDay = C.today(), tried = null, updated = false, swReg = null;
 
 /* ---------- kleine Helfer ---------- */
 let toastT;
@@ -87,6 +87,7 @@ addEventListener('pagehide', flush);
 setInterval(flush, 1000); // sichert laufend mit, falls iOS die App plötzlich beendet
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return flush();
+  swReg?.update().catch(() => {}); // beim Zurückkehren nach einer neuen Fassung sehen
   if (shownDay !== C.today()) { shownDay = C.today(); route(); }
 });
 
@@ -278,7 +279,8 @@ function more_() {
   <section><h2>Tägliche Erinnerung</h2><p class="soft" style="margin-bottom:12px">Trägt bis 31. Dezember jeden Tag einen Termin mit Hinweis in deinen Kalender ein.</p><div class="row"><input type="time" id="remind" value="${esc(settings.remind || '20:30')}" aria-label="Uhrzeit"><button class="go" data-act="ics">In den Kalender</button></div><p class="msg">Zum Ändern den alten Termin im Kalender löschen und neu eintragen.</p></section>
   <section><h2>Sicherung</h2><p class="soft" style="margin-bottom:12px">Alle Daten und Fotos in einer Datei. ${settings.backup ? `Zuletzt am ${new Date(settings.backup).toLocaleDateString('de-DE')}.` : 'Noch keine Sicherung erstellt.'}</p><div class="row"><button class="go" data-act="backup">Sichern</button><button class="go alt" data-act="restore">Wiederherstellen</button></div><p class="msg">Wird die App vom Home-Bildschirm gelöscht, sind auch die Daten weg. Sichere regelmäßig.</p></section>
   <section><h2>Wetter</h2><p class="soft">${settings.wx ? 'Wird beim Check-in automatisch für deinen Standort abgerufen.' : 'Automatischer Abruf ist aus.'}</p><button class="tog" role="switch" aria-checked="${!!settings.wx}" data-act="wxauto">Automatisch abrufen<i></i></button><p class="msg">Dafür wird dein ungefährer Standort (auf etwa 1 km gerundet) an Open-Meteo gesendet. Sonst verlässt nichts dein Gerät.</p></section>
-  <section><h2>Darstellung</h2><div class="seg" role="radiogroup" aria-label="Darstellung">${[['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([v, l]) => `<button role="radio" aria-checked="${th === v}" data-theme-set="${v}">${l}</button>`).join('')}</div></section></div>`;
+  <section><h2>Darstellung</h2><div class="seg" role="radiogroup" aria-label="Darstellung">${[['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([v, l]) => `<button role="radio" aria-checked="${th === v}" data-theme-set="${v}">${l}</button>`).join('')}</div></section>
+  <section><h2>Version</h2><p class="soft" id="ver">–</p></section></div>`;
 }
 
 /* ---------- Navigation ---------- */
@@ -290,12 +292,14 @@ function route() {
   if ((m = h.match(/^tag-(\d{4}-\d\d-\d\d)$/)) && okDay(m[1])) { html = checkin(m[1]); cur = 'tag'; }
   else if ((m = h.match(/^tracker-([a-z]+)-(\d{4}-\d\d-\d\d)$/)) && okDay(m[2]) && trackersOn(m[2]).some((x) => x.id === m[1])) { html = tracker(m[1], m[2]); cur = 'tag'; }
   else {
-    flush(); draft = null;
+    const was = dirty ? save(true) : null; draft = null;
+    if (updated) { updated = false; Promise.resolve(was).then(() => location.reload()); return; }
     if ((m = h.match(/^monat-(\d+)$/)) && m[1] >= 1 && m[1] <= 12) { html = month(+m[1]); cur = 'monat'; }
     else if (h === 'jahr') { html = year(); cur = 'jahr'; } else if (h === 'collage') { html = collage(); cur = 'collage'; } else if (h === 'mehr') html = more_(); else html = home();
   }
   $('#view').innerHTML = html; fit();
   $('#nav').innerHTML = PAGES.map(([id, ic, l]) => `<a href="#${id === 'tag' ? 'tag-' + t : id === 'monat' ? 'monat-' + C.monthOf(t) : id}" ${cur === id ? 'aria-current="page"' : ''}>${icon(ic)}${l}</a>`).join('');
+  if ($('#ver') && self.caches) caches.keys().then((k) => { const v = k.map((n) => +n.match(/^tracker-2027-v(\d+)$/)?.[1]).filter(Boolean); if (v.length && $('#ver')) $('#ver').textContent = Math.max(...v); }).catch(() => {});
   if (last !== h) { scrollTo(0, 0); $('#view').focus({ preventScroll: true }); } last = h;
   if (draft && settings.wx && $('#s-weather')) autoWeather();
 }
@@ -519,6 +523,6 @@ async function load() { const a = await S.loadAll(); entries.clear(); photos.cle
   history.replaceState(null, '', '#start'); // Beim Öffnen erscheint immer die Startseite
   try { await load(); } catch { await ask('Speicher nicht verfügbar', 'Die App kann auf diesem Gerät gerade nichts speichern. Im privaten Modus funktioniert sie nicht.', 'OK', null); }
   theme(); route();
-  if (!PREVIEW) { navigator.storage?.persist?.(); const sw = navigator.serviceWorker; if (sw?.controller) sw.addEventListener('controllerchange', () => { if (!draft) location.reload(); }); sw?.register('sw.js').catch(() => {}); } // neue Fassung sofort zeigen, aber nie beim Eintragen
+  if (!PREVIEW) { navigator.storage?.persist?.(); const sw = navigator.serviceWorker; if (sw?.controller) sw.addEventListener('controllerchange', () => { updated = true; if (!draft) location.reload(); }); sw?.register('sw.js', { updateViaCache: 'none' }).then((r) => { swReg = r; }).catch(() => {}); } // neue Fassung sofort zeigen, aber nie beim Eintragen
   settleEstimates();
 })();
