@@ -1,6 +1,6 @@
 // Erinnerungsbuch: zeichnet Seiten (mit Emojis und App-Schrift) und bündelt sie als PDF im Format A5.
 import * as C from './core.js';
-const W = 1240, H = 1748, M = 110, INK = '#36203f', SOFT = '#735d7b', HOT = '#c9214b', PLUM = '#3b1f4a';
+const W = 1240, H = 1748, M = 110;
 const enc = (s) => new TextEncoder().encode(s);
 
 export function pdfFrom(pages) {
@@ -22,7 +22,8 @@ export function pdfFrom(pages) {
   return new Blob(parts, { type: 'application/pdf' });
 }
 
-export async function makeBook({ entries, photos, full, onStep }) {
+export async function makeBook({ entries, photos, full, color, onStep }) {
+  const { ink: INK, soft: SOFT, hot: HOT, plum: PLUM } = color;
   await Promise.all([document.fonts.load('600 40px Fredoka'), document.fonts.load('600 40px Nunito')]);
   const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), out = [];
   let y = 0, open = false, head = '';
@@ -67,8 +68,8 @@ export async function makeBook({ entries, photos, full, onStep }) {
     y = b + 100;
   };
 
-  await page('', PLUM); font(600, 120, 'Fredoka'); text('Mein 2027', W / 2, 290, '#fff', 'center'); heart(170, 430, W - 340, '#5a3a6a');
-  font(700, 36); text(`${s.n} von 365 Tagen festgehalten`, W / 2, 1490, '#e6d5ee', 'center');
+  await page('', PLUM); font(600, 120, 'Fredoka'); text('Mein 2027', W / 2, 290, color.on, 'center'); heart(170, 430, W - 340, color.plum2);
+  font(700, 36); text(`${s.n} von 365 Tagen festgehalten`, W / 2, 1490, color.sub, 'center');
 
   await page('365 Tage Stimmung');
   { const x0 = M + 60, cw = (W - 2 * M - 60) / 12, ch = 34; font(700, 24); C.MONTHS.forEach((n, m) => text(n.slice(0, 3), x0 + (m + 0.5) * cw, y, SOFT, 'center')); y += 16;

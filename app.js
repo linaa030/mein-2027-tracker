@@ -1,3 +1,4 @@
+import { COLORS, colorOf, cssVars } from './colors.js';
 import * as C from './core.js';
 import * as S from './store.js';
 import { icon } from './icons.js';
@@ -303,6 +304,7 @@ function more_() {
   return `<header class="bar">${nav('start', 'left', 'Zur Startseite')}<h1>Einstellungen</h1><i></i></header><div class="card">
   <section><h2>Tägliche Erinnerung</h2><p class="soft" style="margin-bottom:12px">Trägt bis 31. Dezember jeden Tag einen Termin mit Hinweis in deinen Kalender ein.</p><div class="row"><input type="time" id="remind" value="${esc(settings.remind || '20:30')}" aria-label="Uhrzeit"><button class="go" data-act="ics">In den Kalender</button></div><p class="msg">Zum Ändern den alten Termin im Kalender löschen und neu eintragen.</p></section>
   <section><h2>Sicherung</h2><p class="soft" style="margin-bottom:12px">Alle Daten und Fotos in einer Datei. ${settings.backup ? `Zuletzt am ${new Date(settings.backup).toLocaleDateString('de-DE')}.` : 'Noch keine Sicherung erstellt.'}</p><div class="row"><button class="go" data-act="backup">Sichern</button><button class="go alt" data-act="restore">Wiederherstellen</button></div><p class="msg">Wird die App vom Home-Bildschirm gelöscht, sind auch die Daten weg. Sichere regelmäßig.</p></section>
+  <section><h2>Farbe</h2><div class="cols12" role="radiogroup" aria-label="Farbe">${COLORS.map((c) => `<button role="radio" aria-checked="${colorOf(settings.color) === c}" data-color="${c.id}"><i style="background:${c.light.plum};--c:${c.light.btn === c.light.plum ? c.light.plum2 : c.light.btn}"></i>${c.name}</button>`).join('')}</div></section>
   <section><h2>Darstellung</h2><div class="seg" role="radiogroup" aria-label="Darstellung">${[['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([v, l]) => `<button role="radio" aria-checked="${th === v}" data-theme-set="${v}">${l}</button>`).join('')}</div></section>
   <section><h2>Version</h2><p class="soft" id="ver">–</p></section></div>`;
 }
@@ -374,6 +376,7 @@ document.addEventListener('click', async (ev) => {
   if (d.go) return go(d.go);
   if (d.photo) return view(d.photo);
   if (d.tip) { $$('.on', b.parentElement).forEach((x) => x.classList.remove('on')); b.classList.add('on'); $('.read', b.closest('.ch')).textContent = d.tip; return; }
+  if (d.color) { const y = scrollY; settings.color = d.color; saveSettings(); theme(); route(); return scrollTo(0, y); }
   if (d.themeSet) { settings.theme = d.themeSet; saveSettings(); theme(); return route(); }
   if (d.star?.includes(':')) {
     const [f, k] = d.star.split(':'), e = entries.get(k), y = scrollY; e[starField[f]] = !e[starField[f]]; 
@@ -479,7 +482,7 @@ async function pdf() {
   try {
     busy('Dein Erinnerungsbuch wird gestaltet.');
     const { makeBook } = await import('./book.js');
-    const b = await makeBook({ entries: new Map(past().map((e) => [e.date, e])), photos: pickPhotos(), full: S.fullPhoto, onStep: (n) => { $('#bt').textContent = `Seite ${n}`; } });
+    const b = await makeBook({ entries: new Map(past().map((e) => [e.date, e])), photos: pickPhotos(), full: S.fullPhoto, color: colorOf(settings.color).light, onStep: (n) => { $('#bt').textContent = `Seite ${n}`; } });
     await handOver(b, 'Mein-2027.pdf', `Dein Erinnerungsbuch ist ${C.de(b.size / 1e6)} MB groß.`);
   } catch (e) { $('#dlg').close(); ask('PDF nicht möglich', e.message, 'OK', null); }
 }
@@ -494,8 +497,10 @@ async function ics() {
 }
 
 /* ---------- Start ---------- */
-function theme() { const t = settings.theme; if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; else if (!PREVIEW) delete document.documentElement.dataset.theme; }
-async function load() { const a = await S.loadAll(); entries.clear(); photos.clear(); a.entries.forEach((e) => entries.set(e.date, e)); a.photos.forEach((p) => photos.set(p.id, p)); settings = a.settings; }
+function theme() { const t = settings.theme; if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; else if (!PREVIEW) delete document.documentElement.dataset.theme;
+  const c = colorOf(settings.color), v = cssVars(c); document.documentElement.style.cssText = v; $('meta[name=theme-color]').content = c.light.strip;
+  try { localStorage.setItem('farbe', v); } catch { /* nur für den ersten Moment beim Öffnen */ } }
+async function load() { const a = await S.loadAll(); entries.clear(); photos.clear(); a.entries.forEach((e) => entries.set(e.date, e)); a.photos.forEach((p) => photos.set(p.id, p)); settings = a.settings; theme(); }
 (async () => {
   if (PREVIEW) { const n = $('#note'); n.hidden = false; n.textContent = 'Vorschau zum Ausprobieren. Einträge hier sind nicht dauerhaft sicher.'; }
   history.replaceState(null, '', '#start'); // Beim Öffnen erscheint immer die Startseite
