@@ -84,7 +84,7 @@ export async function makeBook({ entries, photos, full, color, off = [], onStep 
   await para(s.mood.n ? `Am häufigsten: ${s.mood.top.slice(0, 3).map((m) => `${m.name} (${m.count})`).join(', ')}, ${base(s.mood.n)}` : 'Keine Stimmung erfasst.', SOFT, 600, 28);
   }
   if (on('head')) {
-  await cols('Kopfschmerztage je Monat', ms.map((o) => (o.s.head.days ? [{ v: o.s.head.days, color: '#E5701A' }] : [])), ms.map((o) => o.s.head.days ?? ''));
+  await cols('Kopfschmerztage je Monat', ms.map((o) => (o.s.head.days ? [{ v: o.s.head.days, color: C.PASTEL.head }] : [])), ms.map((o) => o.s.head.days ?? ''));
   await nums([[s.head.days, 'Kopfschmerztage', base(s.head.n)], [s.head.level === null ? null : C.de(s.head.level), 'Ø Stärke (1–10)', base(s.head.levelN)], [s.head.dur === null ? null : C.dur(s.head.dur), 'Ø Dauer', base(s.head.durN)]]);
   }
 
@@ -141,7 +141,7 @@ export async function makeBook({ entries, photos, full, color, off = [], onStep 
   }
   if (s.events.length) {
     await page('Besondere Tage');
-    for (const x of s.events) { await room(130); font(700, 28); text(C.fmtDay(x.date), M, y, HOT); y += 44; await para(x.who || 'Ohne Titel', INK, 700, 32); if (x.place) await para(x.place, SOFT, 600, 27); if (x.note) await para(x.note, INK, 600, 29); y += 28; }
+    for (const x of s.events) { await room(130); font(700, 28); text(C.fmtDay(x.date), M, y, HOT); y += 44; await para(x.who || 'Ohne Titel', INK, 700, 32); if (x.place) await para(x.place, SOFT, 600, 27); if (x.with) await para(`mit ${x.with}`, SOFT, 600, 27); if (x.note) await para(x.note, INK, 600, 29); y += 28; }
   }
   for (const [g, t, info] of [['series', 'Serien', (x) => [x.total && (x.total === 1 ? '1 Folge' : `${x.total} Folgen`), x.done && 'zu Ende geschaut']], ['film', 'Filme', (x) => [C.fmtDay(x.last)]], ['audio', 'Hörbücher', (x) => [x.total && C.dur(x.total), x.done && 'zu Ende gehört']]]) {
     const o = s[g]; if (!o.by.length) continue;

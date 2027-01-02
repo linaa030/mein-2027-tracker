@@ -40,6 +40,8 @@ export const MOODS = [
   { id: 'gestresst', name: 'Gestresst', color: '#F4A6A4' },
   { id: 'traurig', name: 'Traurig', color: '#A4B6F4' },
 ];
+/** Farbe der Balken und Linien je Tracker, aus den Stimmungsfarben */
+export const PASTEL = { rating: '#F4D2A5', sleep: '#A4B6F4', head: '#F4A6A4', cycle: '#F4A4E9', water: '#A5DDF4', nap: '#D0A5F4', weather: '#A4B6F4', sport: '#D8F5A5', yt: '#F4A6A4', tw: '#D0A5F4', friends: '#F4A4E9', spend: '#F5EFA5', stress: '#F4A6A4', tops: '#A4B6F4', favday: '#F4D2A5' };
 export const moodById = Object.fromEntries(MOODS.map((m) => [m.id, m]));
 export const MEALS = ['Selbst gekocht', 'Bestellt', 'Auswärts gegessen'];
 export const FLOWS = ['Schmier', 'Leicht', 'Mittel', 'Stark'];
@@ -96,7 +98,7 @@ export function normalize(e, date) {
     friends: watched(e?.friends, (x) => ({ acts: Array.isArray(x?.acts) ? ACTS.filter((a) => x.acts.includes(a)) : [], with: str(x?.with) })),
     spend: watched(e?.spend, (x) => ({ cents: int(x?.cents, 0, 99999999) })),
     todo: { list: (Array.isArray(e?.todo?.list) ? e.todo.list : []).map((x) => ({ who: str(x?.who), done: x?.done === true, from: isDay(x?.from) ? x.from : null })) },
-    event: { list: (Array.isArray(e?.event?.list) ? e.event.list : []).map((x) => ({ who: str(x?.who), place: str(x?.place), note: str(x?.note) })) },
+    event: { list: (Array.isArray(e?.event?.list) ? e.event.list : []).map((x) => ({ who: str(x?.who), place: str(x?.place), with: str(x?.with), note: str(x?.note) })) },
     // Wochenrückblick, gehört immer zum Sonntag; favday: 0 = Montag bis 6 = Sonntag
     song: { title: str(so.title), artist: str(so.artist), year: str(so.year) },
     favday: int(e?.favday, 0, 6), favwhy: str(e?.favwhy),
@@ -123,7 +125,7 @@ export function tidy(d) {
     e[g].list = e[g].has ? e[g].list.filter((x) => x.who || [x.n, x.h, x.m, x.stars, x.cents].some((v) => v != null) || x.done || x.acts?.length || x.with) : [];
   }
   e.todo.list = e.todo.list.map((x) => ({ ...x, who: x.who.trim() })).filter((x) => x.who);
-  e.event.list = e.event.list.map((x) => ({ who: x.who.trim(), place: x.place.trim(), note: x.note.trim() })).filter((x) => x.who || x.place || x.note);
+  e.event.list = e.event.list.map((x) => ({ who: x.who.trim(), place: x.place.trim(), with: x.with.trim(), note: x.note.trim() })).filter((x) => x.who || x.place || x.with || x.note);
   if (e.nap.none) e.nap.h = e.nap.m = null;
   if (!e.family) e.familyStar = false;
   return e;
