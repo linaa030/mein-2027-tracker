@@ -20,7 +20,11 @@ const TRACKERS = [
 
 /** Kommen nur sonntags dazu. */
 const WEEKLY = [{ id: 'song', name: 'Song der Woche' }, { id: 'favday', name: 'Lieblingstag der Woche' }, { id: 'quote', name: 'Podcast-Zitat' }, { id: 'video', name: 'YouTube-Video der Woche' }, { id: 'stream', name: 'Twitch-Moment der Woche' }];
-const trackersOn = (date) => (C.isSunday(date) ? [...TRACKERS, ...WEEKLY] : TRACKERS);
+/** Eigene Reihenfolge und ausgeblendete Tracker; neue, noch unbekannte stehen am Ende. */
+const isOff = (id) => !!settings.off?.includes(id);
+const arranged = (list) => { const o = settings.order || [], at = (t) => { const i = o.indexOf(t.id); return i < 0 ? 1e3 + list.indexOf(t) : i; }; return [...list].sort((a, b) => at(a) - at(b)); };
+const shown = (list) => arranged(list).filter((t) => !isOff(t.id));
+const trackersOn = (date) => (C.isSunday(date) ? [...shown(TRACKERS), ...shown(WEEKLY)] : shown(TRACKERS));
 const isWeekly = (id) => WEEKLY.some((t) => t.id === id);
 
 const entries = new Map(), photos = new Map(), urls = new Map();
@@ -182,8 +186,8 @@ function home() {
   const tile = (x) => `<a href="#tracker-${x.id}-${t}"><span class="dot">${icon(x.id)}</span><span>${esc(x.name).replace('Kopfschmerzen', 'Kopf&shy;schmerzen')}</span>${e && C.filled[x.id](e) ? `<span class="ok" role="img" aria-label="heute erfasst">${icon('check')}</span>` : ''}</a>`;
   return `<section class="hero full"><a class="gear" href="#mehr" aria-label="Einstellungen">${icon('gear')}</a><h1>Mein 2027</h1>${yearHeart()}<p>${n ? `${n} von 365 Tagen festgehalten` : 'Jeder Tag färbt ein Feld'}</p><a class="go" href="#tag-${t}">Check-in für heute, ${C.fmtDay(t)}</a></section>
   ${old ? `<a class="wide" style="margin:0 0 22px" href="#mehr">${icon('refresh')}Zeit für eine Sicherung${icon('right')}</a>` : ''}
-  <section class="blk"><h2>Tracker</h2><div class="tiles">${TRACKERS.map(tile).join('')}</div></section>
-  ${C.isSunday(t) ? `<section class="blk"><h2>Deine Woche</h2><div class="tiles wk">${WEEKLY.map(tile).join('')}</div></section>` : ''}
+  <section class="blk"><h2>Tracker</h2><div class="tiles">${shown(TRACKERS).map(tile).join('')}</div></section>
+  ${C.isSunday(t) && shown(WEEKLY).length ? `<section class="blk"><h2>Deine Woche</h2><div class="tiles wk">${shown(WEEKLY).map(tile).join('')}</div></section>` : ''}
   <section class="blk"><h2>Monate</h2><div class="months">${C.MONTHS.map((m, i) => { const c = monthEntries(i + 1).filter(C.byHand).length; return `<a href="#monat-${i + 1}" class="${i + 1 === mNow ? 'now' : ''}" aria-label="${m}, ${c} erfasste Tage">${m.length > 5 ? m.slice(0, 3) + '.' : m}<small>${c || '–'}</small></a>`; }).join('')}</div></section>
   <section class="blk"><h2>Rückblick</h2><a class="wide" href="#jahr">${icon('year')}Jahresübersicht 2027${icon('right')}</a><a class="wide" href="#collage">${icon('photo')}Fotocollage${icon('right')}</a></section>`;
 }
@@ -253,7 +257,8 @@ const watchCard = (title, o, label, fmt, each = fmt) => {
   const bars = (l) => hbars(l.map((x) => ({ name: x.name, count: x.total, txt: `${x.total ? each(x.total) + ', ' : ''}${x.days === 1 ? '1 Tag' : x.days + ' Tage'}` })), o.by[0].total || 1);
   return card(title, `<div class="nums">${num('Tage geschaut', o.days, on(o.n))}${num(label, o.sum === null ? null : fmt(o.sum), on(o.sumN))}</div>` + (o.by.length ? `<div class="ch"><h3>Nach Kanal</h3>${bars(o.by.slice(0, 8))}${o.by.length > 8 ? `<details><summary>Weitere Kanäle (${o.by.length - 8})</summary>${bars(o.by.slice(8))}</details>` : ''}</div>` : ''));
 };
-const watchCards = (s) => watchCard('YouTube', s.yt, 'Videos gesamt', String, videosTxt) + watchCard('Twitch', s.tw, 'Zeit gesamt', C.dur);
+const ytCard = (s) => watchCard('YouTube', s.yt, 'Videos gesamt', String, videosTxt);
+const twCard = (s) => watchCard('Twitch', s.tw, 'Zeit gesamt', C.dur);
 const NOTICE = '<p class="msg">Alle Vorhersagen sind nur Schätzungen und nicht zum Verhüten geeignet.</p>';
 const daysTxt = (n) => (n === 1 ? '1 Tag' : `${n} Tage`);
 const fmtAny = (k) => `${+k.slice(8)}. ${C.MONTHS[C.monthOf(k) - 1]}`;
@@ -280,61 +285,92 @@ const quoteLi = ({ date, quote: q }) => `<li>${dlink(date)}<span class="t">${q.t
 const videoLi = ({ date, video: v }) => `<li>${dlink(date)}<span class="t">${esc(v.title || 'Ohne Titel')}${v.channel ? `<em>${esc(v.channel)}</em>` : ''}${v.link ? `<em class="rz">${linked(v.link)}</em>` : ''}</span></li>`;
 const streamLi = ({ date, stream: s }) => `<li>${dlink(date)}<span class="t">${esc(s.who || s.topic || 'Twitch')}${s.who && s.topic ? `<em>${esc(s.topic)}</em>` : ''}${s.moment ? (s.who && s.topic ? '' : '\n') + linked(s.moment) : ''}</span></li>`;
 /** Wochenrückblick; Video und Twitch-Moment erscheinen im Jahr nur mit Einträgen. */
-const weekly = (s, yr, empty = (t) => (yr ? '' : card(t, none()))) => (s.tops.length ? card('Am meisten gehört', s.tops.map((t) => `<div class="ch"><h3>${t.name}</h3>${hbars(t.list.slice(0, yr ? 5 : 3), t.list[0].count)}<p class="msg">${weeks(t.n)}</p></div>`).join('')) : '')
-  + (s.songs.length ? card('Songs der Woche', more(s.songs.map(songLi), 12, 'Weitere Songs')) : card('Songs der Woche', none()))
-  + (s.fav.n ? card('Lieblingstage', (yr ? hbars(s.fav.by, Math.max(...s.fav.by.map((b) => b.count))) : `<ul class="l">${s.fav.list.map((e) => `<li>${dlink(e.date)}<span class="t">${C.WEEK[e.favday]}</span></li>`).join('')}</ul>`) + `<p class="msg">${weeks(s.fav.n)}</p>`) : card('Lieblingstage', none()))
-  + (s.quotes.length ? card('Podcast-Zitate', more(s.quotes.map(quoteLi), 8, 'Weitere Zitate')) : card('Podcast-Zitate', none()))
-  + (s.videos.length ? card('YouTube-Videos der Woche', more(s.videos.map(videoLi), 8, 'Weitere Videos')) : empty('YouTube-Videos der Woche'))
-  + (s.streams.length ? card('Twitch-Momente der Woche', more(s.streams.map(streamLi), 8, 'Weitere Momente')) : empty('Twitch-Momente der Woche'));
+const weekly = (s, yr, empty = (t) => (yr ? '' : card(t, none()))) => ({
+  tops: (s.tops.some((t) => !isOff(t.id)) ? card('Am meisten gehört', s.tops.filter((t) => !isOff(t.id)).map((t) => `<div class="ch"><h3>${t.name}</h3>${hbars(t.list.slice(0, yr ? 5 : 3), t.list[0].count)}<p class="msg">${weeks(t.n)}</p></div>`).join('')) : ''),
+  song: (s.songs.length ? card('Songs der Woche', more(s.songs.map(songLi), 12, 'Weitere Songs')) : card('Songs der Woche', none())),
+  favday: (s.fav.n ? card('Lieblingstage', (yr ? hbars(s.fav.by, Math.max(...s.fav.by.map((b) => b.count))) : `<ul class="l">${s.fav.list.map((e) => `<li>${dlink(e.date)}<span class="t">${C.WEEK[e.favday]}</span></li>`).join('')}</ul>`) + `<p class="msg">${weeks(s.fav.n)}</p>`) : card('Lieblingstage', none())),
+  quote: (s.quotes.length ? card('Podcast-Zitate', more(s.quotes.map(quoteLi), 8, 'Weitere Zitate')) : card('Podcast-Zitate', none())),
+  video: (s.videos.length ? card('YouTube-Videos der Woche', more(s.videos.map(videoLi), 8, 'Weitere Videos')) : empty('YouTube-Videos der Woche')),
+  stream: (s.streams.length ? card('Twitch-Momente der Woche', more(s.streams.map(streamLi), 8, 'Weitere Momente')) : empty('Twitch-Momente der Woche')),
+});
+/** Karten der Übersicht in der eigenen Reihenfolge, ausgeblendete fehlen. */
+const stack = (cards) => shown(TRACKERS).map((t) => cards[t.id] || '').join('') + (cards.tops || '') + shown(WEEKLY).map((t) => cards[t.id] || '').join('');
 
 function month(m) {
   const list = monthEntries(m), s = C.stats(list), ks = C.DAYS.filter((k) => C.monthOf(k) === m), cmp = compare && m > 1;
   const N = numbers(s, cmp && C.stats(monthEntries(m - 1)), C.MONTHS[m - 2]), ax = (i) => ([1, 8, 15, 22, 29].includes(i + 1) ? i + 1 + '.' : '');
   const pics = photoList((p) => isFamily(p) && C.monthOf(p.date) === m);
   const temps = ks.map((k, x) => ({ k, x, w: entries.get(k)?.weather })).filter((o) => o.w && o.w.temp !== null).map((o) => ({ x: o.x, v: o.w.temp, tip: `${C.fmtDay(o.k)}: ${deg(o.w.temp)}` }));
-  return `<header class="bar">${nav(m > 1 && 'monat-' + (m - 1), 'left', 'Vorheriger Monat')}<div><h1>${C.MONTHS[m - 1]}</h1><span class="soft">${s.n ? (s.n === 1 ? '1 erfasster Tag' : s.n + ' erfasste Tage') : '2027'}</span></div>${nav(m < 12 && 'monat-' + (m + 1), 'right', 'Nächster Monat')}</header>
-  <div class="card"><section><h2>Stimmung</h2><div class="pix">${['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map((d) => `<span>${d}</span>`).join('')}${'<span></span>'.repeat((C.weekday(ks[0]) + 6) % 7)}${ks.map((k, i) => cell(k, i + 1)).join('')}</div>${legend(s.mood.top)}<p class="msg">${on(s.mood.n)}</p></section></div>
-  ${m > 1 ? `<div class="card" style="padding-block:8px"><button class="tog" role="switch" aria-checked="${compare}" data-act="compare">Mit ${C.MONTHS[m - 2]} vergleichen<i></i></button></div>` : ''}
-  ${card('Schlaf', N.sleep + (s.sleep.durN ? daily('Dauer je Tag', ks, ax, (e) => C.minutes(e.sleep), C.dur, '#6F8CEB') : ''))}
-  ${card('Kacki', N.poop)}${card('Kopfschmerzen', N.head)}
-  ${cycleMonth(m, ks, list)}
-  ${card('Trinken', N.water + (s.water.n ? daily('Menge je Tag', ks, ax, (e) => e.water, C.liter, '#2A9BD0') : ''))}
-  ${card('Essen', N.meal + (s.meal.n ? `<div style="height:14px"></div>` + more(s.meal.list.map((e) => `<li>${dlink(e.date)}<span class="t">${esc(e.meal || e.mealHow || 'Rezept')}${e.meal && e.mealHow ? `<em>${e.mealHow}</em>` : ''}</span></li>`), 7, 'Weitere Mahlzeiten') : ''))}
-  ${s.recipes.length ? card('Rezepte', `<ul class="l">${s.recipes.map(recipe).join('')}</ul>`) : ''}
-  ${card('Oskar Nap', N.nap + (s.nap.n ? columns('Dauer je Tag', ks.map((k, i) => { const e = entries.get(k), v = e && !e.nap.none ? C.minutes(e.nap) : null; return { ax: ax(i), tip: `${C.fmtDay(k)}: ${v ? C.dur(v) : e?.nap.none ? 'kein Mittagsschlaf' : 'nicht erfasst'}`, parts: v ? [{ v, color: '#A56BC6' }] : [] }; }), true) : ''))}
-  ${card('Me Time', careList(s))}${card('Family Time', highlights(s.family, 'family'))}${watchCards(s)}${weekly(s)}
-  ${card('Wetter', N.weather + line('Temperatur im Verlauf', temps, ks.length, ['1.', ks.length + '.']))}
-  ${card('Fotocollage', pics.length ? mosaic(pics) : none('Noch keine Fotos.'))}`;
+  const vs = m > 1 ? `<div class="card" style="padding-block:8px"><button class="tog" role="switch" aria-checked="${compare}" data-act="compare">Mit ${C.MONTHS[m - 2]} vergleichen<i></i></button></div>` : '';
+  const cards = {
+    mood: `<div class="card"><section><h2>Stimmung</h2><div class="pix">${['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map((d) => `<span>${d}</span>`).join('')}${'<span></span>'.repeat((C.weekday(ks[0]) + 6) % 7)}${ks.map((k, i) => cell(k, i + 1)).join('')}</div>${legend(s.mood.top)}<p class="msg">${on(s.mood.n)}</p></section></div>` + vs,
+    sleep: card('Schlaf', N.sleep + (s.sleep.durN ? daily('Dauer je Tag', ks, ax, (e) => C.minutes(e.sleep), C.dur, '#6F8CEB') : '')),
+    poop: card('Kacki', N.poop),
+    head: card('Kopfschmerzen', N.head),
+    cycle: cycleMonth(m, ks, list),
+    water: card('Trinken', N.water + (s.water.n ? daily('Menge je Tag', ks, ax, (e) => e.water, C.liter, '#2A9BD0') : '')),
+    meal: card('Essen', N.meal + (s.meal.n ? `<div style="height:14px"></div>` + more(s.meal.list.map((e) => `<li>${dlink(e.date)}<span class="t">${esc(e.meal || e.mealHow || 'Rezept')}${e.meal && e.mealHow ? `<em>${e.mealHow}</em>` : ''}</span></li>`), 7, 'Weitere Mahlzeiten') : '')) + (s.recipes.length ? card('Rezepte', `<ul class="l">${s.recipes.map(recipe).join('')}</ul>`) : ''),
+    nap: card('Oskar Nap', N.nap + (s.nap.n ? columns('Dauer je Tag', ks.map((k, i) => { const e = entries.get(k), v = e && !e.nap.none ? C.minutes(e.nap) : null; return { ax: ax(i), tip: `${C.fmtDay(k)}: ${v ? C.dur(v) : e?.nap.none ? 'kein Mittagsschlaf' : 'nicht erfasst'}`, parts: v ? [{ v, color: '#A56BC6' }] : [] }; }), true) : '')),
+    selfcare: card('Me Time', careList(s)),
+    family: card('Family Time', highlights(s.family, 'family')),
+    weather: card('Wetter', N.weather + line('Temperatur im Verlauf', temps, ks.length, ['1.', ks.length + '.'])),
+    yt: ytCard(s), tw: twCard(s), ...weekly(s),
+  };
+  return `<header class="bar">${nav(m > 1 && 'monat-' + (m - 1), 'left', 'Vorheriger Monat')}<div><h1>${C.MONTHS[m - 1]}</h1><span class="soft">${s.n ? (s.n === 1 ? '1 erfasster Tag' : s.n + ' erfasste Tage') : '2027'}</span></div>${nav(m < 12 && 'monat-' + (m + 1), 'right', 'Nächster Monat')}</header>${isOff('mood') ? vs : ''}${stack(cards)}${card('Fotocollage', pics.length ? mosaic(pics) : none('Noch keine Fotos.'))}`;
 }
 /** Markierte Fotos; ohne Markierung eine gleichmäßige Auswahl über das Jahr. */
 export function pickPhotos(max = 24) { const all = photoList(isFamily), st = all.filter((p) => p.star); if (st.length) return st; return all.length <= max ? all : Array.from({ length: max }, (_, i) => all[Math.floor((i * all.length) / max)]); }
 function year() {
   const s = C.stats(past()), N = numbers(s), ms = C.MONTHS.map((n, i) => ({ n, s: C.stats(monthEntries(i + 1)) })), ini = C.MONTHS.map((n) => n[0]), pics = pickPhotos();
-  return `<header class="hero" style="padding-bottom:26px"><h1>Mein 2027</h1>${yearHeart()}<p>${s.n ? `${s.n} von 365 Tagen festgehalten` : 'Dein Erinnerungsbuch füllt sich mit jedem Tag'}</p><button class="go" data-act="pdf">Als PDF sichern</button></header>
-  <div class="card"><section><h2>365 Tage Stimmung</h2><div class="y365"><span></span>${ini.map((i) => `<span>${i}</span>`).join('')}${Array.from({ length: 31 }, (_, d) => `<span>${d + 1}</span>` + Array.from({ length: 12 }, (_, m) => (d < C.daysIn(m + 1) ? cell(C.key(m + 1, d + 1), '') : '<span></span>')).join('')).join('')}</div>${legend(s.mood.top)}<p class="msg">${on(s.mood.n)}</p></section></div>
-  ${card('Häufigste Stimmungen', s.mood.n ? hbars(s.mood.top, s.mood.top[0].count) + columns('Stimmung im Jahresverlauf', ms.map((o, i) => ({ ax: ini[i], lab: '', tip: `${o.n}: ${o.s.mood.top.map((m) => `${m.name} ${m.count}`).join(', ') || 'nicht erfasst'}`, parts: C.MOODS.map((m) => ({ v: o.s.mood.top.find((x) => x.id === m.id)?.count || 0, color: m.color })).filter((p) => p.v) }))) + `<p class="msg">${on(s.mood.n)}</p>` : none())}
-  ${card('Schlaf', N.sleep + (s.sleep.durN ? columns('Ø Dauer je Monat in Stunden', ms.map((o, i) => ({ ax: ini[i], lab: o.s.sleep.dur ? C.de(o.s.sleep.dur / 60) : '', tip: `${o.n}: ${o.s.sleep.dur ? `${C.dur(o.s.sleep.dur)} (${on(o.s.sleep.durN)})` : 'nicht erfasst'}`, parts: o.s.sleep.dur ? [{ v: o.s.sleep.dur, color: '#6F8CEB' }] : [] }))) : ''))}
-  ${card('Kopfschmerzen', N.head + (s.head.n ? columns('Kopfschmerztage je Monat', ms.map((o, i) => ({ ax: ini[i], lab: o.s.head.days ?? '', tip: `${o.n}: ${o.s.head.days === null ? 'nicht erfasst' : `${o.s.head.days} ${on(o.s.head.n)}`}`, parts: o.s.head.days ? [{ v: o.s.head.days, color: '#E5701A' }] : [] }))) : ''))}
-  ${card('Kacki', N.poop)}
-  ${cycleYear()}
-  ${card('Trinken', N.water + (s.water.sum ? columns('Ø Liter am Tag je Monat', ms.map((o, i) => ({ ax: ini[i], lab: o.s.water.avg === null ? '' : C.de(o.s.water.avg / 1000), tip: `${o.n}: ${o.s.water.avg === null ? 'nicht erfasst' : `${C.liter(o.s.water.avg)} (${on(o.s.water.n)})`}`, parts: o.s.water.avg ? [{ v: o.s.water.avg, color: '#2A9BD0' }] : [] }))) : ''))}
-  ${card('Me Time', careList(s))}${card('Family Time', highlights(s.family, 'family'))}${watchCards(s)}${weekly(s, true)}
-  ${card('Fotocollage', pics.length ? mosaic(pics) + `<a class="link" href="#collage">Alle Fotos ansehen${icon('right')}</a>` : none('Noch keine Fotos.'))}
-  ${card('Essen', N.meal + (s.meal.top.length ? `<div class="ch"><h3>Am häufigsten gegessen</h3><ul class="l">${s.meal.top.slice(0, 8).map((t) => `<li><span class="t">${esc(t.text)}</span><b>${t.count}×</b></li>`).join('')}</ul></div>` : ''))}
-  ${s.recipes.length ? card('Meine Rezepte', more(s.recipes.map(recipe), 15, 'Weitere Rezepte')) : ''}
-  ${card('Wetter', N.weather + line('Ø Temperatur je Monat', ms.map((o, x) => ({ x, v: o.s.weather.avg, tip: `${o.n}: ${deg(o.s.weather.avg)} (${on(o.s.weather.n)})` })).filter((p) => p.v !== null), 12, ini))}
-  ${card('Oskar Nap', N.nap + (s.nap.slept ? columns('Ø Dauer je Monat in Minuten', ms.map((o, i) => ({ ax: ini[i], lab: o.s.nap.avg ? Math.round(o.s.nap.avg) : '', tip: `${o.n}: ${o.s.nap.avg ? `${C.dur(o.s.nap.avg)} (${on(o.s.nap.slept)})` : 'nicht erfasst'}`, parts: o.s.nap.avg ? [{ v: o.s.nap.avg, color: '#A56BC6' }] : [] }))) : ''))}`;
+  const cards = {
+    mood: `<div class="card"><section><h2>365 Tage Stimmung</h2><div class="y365"><span></span>${ini.map((i) => `<span>${i}</span>`).join('')}${Array.from({ length: 31 }, (_, d) => `<span>${d + 1}</span>` + Array.from({ length: 12 }, (_, m) => (d < C.daysIn(m + 1) ? cell(C.key(m + 1, d + 1), '') : '<span></span>')).join('')).join('')}</div>${legend(s.mood.top)}<p class="msg">${on(s.mood.n)}</p></section></div>` + card('Häufigste Stimmungen', s.mood.n ? hbars(s.mood.top, s.mood.top[0].count) + columns('Stimmung im Jahresverlauf', ms.map((o, i) => ({ ax: ini[i], lab: '', tip: `${o.n}: ${o.s.mood.top.map((m) => `${m.name} ${m.count}`).join(', ') || 'nicht erfasst'}`, parts: C.MOODS.map((m) => ({ v: o.s.mood.top.find((x) => x.id === m.id)?.count || 0, color: m.color })).filter((p) => p.v) }))) + `<p class="msg">${on(s.mood.n)}</p>` : none()),
+    sleep: card('Schlaf', N.sleep + (s.sleep.durN ? columns('Ø Dauer je Monat in Stunden', ms.map((o, i) => ({ ax: ini[i], lab: o.s.sleep.dur ? C.de(o.s.sleep.dur / 60) : '', tip: `${o.n}: ${o.s.sleep.dur ? `${C.dur(o.s.sleep.dur)} (${on(o.s.sleep.durN)})` : 'nicht erfasst'}`, parts: o.s.sleep.dur ? [{ v: o.s.sleep.dur, color: '#6F8CEB' }] : [] }))) : '')),
+    head: card('Kopfschmerzen', N.head + (s.head.n ? columns('Kopfschmerztage je Monat', ms.map((o, i) => ({ ax: ini[i], lab: o.s.head.days ?? '', tip: `${o.n}: ${o.s.head.days === null ? 'nicht erfasst' : `${o.s.head.days} ${on(o.s.head.n)}`}`, parts: o.s.head.days ? [{ v: o.s.head.days, color: '#E5701A' }] : [] }))) : '')),
+    poop: card('Kacki', N.poop),
+    cycle: cycleYear(),
+    water: card('Trinken', N.water + (s.water.sum ? columns('Ø Liter am Tag je Monat', ms.map((o, i) => ({ ax: ini[i], lab: o.s.water.avg === null ? '' : C.de(o.s.water.avg / 1000), tip: `${o.n}: ${o.s.water.avg === null ? 'nicht erfasst' : `${C.liter(o.s.water.avg)} (${on(o.s.water.n)})`}`, parts: o.s.water.avg ? [{ v: o.s.water.avg, color: '#2A9BD0' }] : [] }))) : '')),
+    selfcare: card('Me Time', careList(s)),
+    family: card('Family Time', highlights(s.family, 'family')),
+    meal: card('Essen', N.meal + (s.meal.top.length ? `<div class="ch"><h3>Am häufigsten gegessen</h3><ul class="l">${s.meal.top.slice(0, 8).map((t) => `<li><span class="t">${esc(t.text)}</span><b>${t.count}×</b></li>`).join('')}</ul></div>` : '')) + (s.recipes.length ? card('Meine Rezepte', more(s.recipes.map(recipe), 15, 'Weitere Rezepte')) : ''),
+    weather: card('Wetter', N.weather + line('Ø Temperatur je Monat', ms.map((o, x) => ({ x, v: o.s.weather.avg, tip: `${o.n}: ${deg(o.s.weather.avg)} (${on(o.s.weather.n)})` })).filter((p) => p.v !== null), 12, ini)),
+    nap: card('Oskar Nap', N.nap + (s.nap.slept ? columns('Ø Dauer je Monat in Minuten', ms.map((o, i) => ({ ax: ini[i], lab: o.s.nap.avg ? Math.round(o.s.nap.avg) : '', tip: `${o.n}: ${o.s.nap.avg ? `${C.dur(o.s.nap.avg)} (${on(o.s.nap.slept)})` : 'nicht erfasst'}`, parts: o.s.nap.avg ? [{ v: o.s.nap.avg, color: '#A56BC6' }] : [] }))) : '')),
+    yt: ytCard(s), tw: twCard(s), ...weekly(s, true),
+  };
+  return `<header class="hero" style="padding-bottom:26px"><h1>Mein 2027</h1>${yearHeart()}<p>${s.n ? `${s.n} von 365 Tagen festgehalten` : 'Dein Erinnerungsbuch füllt sich mit jedem Tag'}</p><button class="go" data-act="pdf">Als PDF sichern</button></header>${stack(cards)}${card('Fotocollage', pics.length ? mosaic(pics) + `<a class="link" href="#collage">Alle Fotos ansehen${icon('right')}</a>` : none('Noch keine Fotos.'))}`;
 }
 function collage() {
   const all = photoList(isFamily), t = C.today();
   return `<header class="bar" style="grid-template-columns:1fr auto;text-align:left"><div><h1>Fotocollage</h1><span class="soft">${all.length ? (all.length === 1 ? '1 Foto' : all.length + ' Fotos') : ''}</span></div><button data-act="add" data-date="${t}" aria-label="Foto für heute hinzufügen">${icon('plus')}</button></header>` +
   (all.length ? C.MONTHS.map((n, i) => { const l = all.filter((p) => C.monthOf(p.date) === i + 1); return l.length ? `<section class="blk"><h2>${n}</h2>${mosaic(l)}</section>` : ''; }).join('') : `<div class="card" style="padding:44px 24px;text-align:center"><p style="margin-bottom:18px">Hier wächst deine Collage. Fotos gehören immer zu einem Tag.</p><button class="go" data-act="add" data-date="${t}">Erstes Foto hinzufügen</button></div>`);
 }
+/** Tracker ein- und ausblenden und sortieren. */
+function trackerList() {
+  const row = (t, i, l) => { const on = !isOff(t.id); return `<li data-id="${t.id}" class="${on ? '' : 'off'}"><span class="grip" aria-hidden="true">${icon('grip')}</span><span class="n">${esc(t.name)}</span><button data-move="${t.id}:-1" aria-label="${esc(t.name)} nach oben" ${i ? '' : 'disabled'}>${icon('up')}</button><button data-move="${t.id}:1" aria-label="${esc(t.name)} nach unten" ${i < l.length - 1 ? '' : 'disabled'}>${icon('down')}</button><button class="tog" role="switch" aria-checked="${on}" data-show="${t.id}" aria-label="${esc(t.name)} anzeigen"><i></i></button></li>`; };
+  return `<header class="bar">${nav('mehr', 'left', 'Zu den Einstellungen')}<h1>Tracker anpassen</h1><i></i></header>
+  ${[['Jeden Tag', TRACKERS], ['Sonntags', WEEKLY]].map(([h, l]) => card(h, `<ul class="sort">${arranged(l).map(row).join('')}</ul>`)).join('')}
+  <p class="soft" style="margin:0 4px 6px">Ausgeschaltete Tracker sind nur versteckt. Deine Einträge bleiben gespeichert und sind beim Einschalten wieder da.</p>${settings.order || settings.off?.length ? '<button class="link" style="margin-left:4px" data-act="resetlist">Auf Anfang zurücksetzen</button>' : ''}`;
+}
+const allOrder = () => [...arranged(TRACKERS), ...arranged(WEEKLY)].map((t) => t.id);
+function redrawList(focus) { const y = scrollY; saveSettings(); route(); scrollTo(0, y); const f = focus && $(focus); if (f && !f.disabled) f.focus({ preventScroll: true }); }
+/** Ziehen am Griff: Die gezogene Zeile bleibt im Dokument, nur ihre Nachbarn wechseln die Seite, sonst bricht iOS die Berührung ab. */
+let drag = null;
+document.addEventListener('pointerdown', (ev) => {
+  const g = ev.target.closest?.('.grip'); if (!g) return; ev.preventDefault();
+  const row = g.closest('li'); row.classList.add('drag'); drag = { row, y: ev.clientY, t: setInterval(() => { const v = drag.y < 110 ? -9 : drag.y > innerHeight - 140 ? 9 : 0; if (v) { scrollBy(0, v); dragTo(); } }, 16) };
+});
+function dragTo() {
+  const mid = (e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; }, { row } = drag;
+  while (row.previousElementSibling && drag.y < mid(row.previousElementSibling)) row.after(row.previousElementSibling);
+  while (row.nextElementSibling && drag.y > mid(row.nextElementSibling)) row.before(row.nextElementSibling);
+}
+document.addEventListener('pointermove', (ev) => { if (drag) { drag.y = ev.clientY; dragTo(); } });
+for (const n of ['pointerup', 'pointercancel']) document.addEventListener(n, () => { if (!drag) return; clearInterval(drag.t); drag = null; settings.order = $$('.sort li').map((l) => l.dataset.id); redrawList(); });
 function more_() {
   const th = settings.theme || 'auto';
   return `<header class="bar">${nav('start', 'left', 'Zur Startseite')}<h1>Einstellungen</h1><i></i></header><div class="card">
+  <section><h2>Tracker</h2><p class="soft">Wähle aus, welche du sehen möchtest, und sortiere sie, wie du magst.</p><a class="link" href="#liste">Tracker anpassen${icon('right')}</a></section>
   <section><h2>Tägliche Erinnerung</h2><p class="soft" style="margin-bottom:12px">Trägt bis 31. Dezember jeden Tag einen Termin mit Hinweis in deinen Kalender ein.</p><div class="row"><input type="time" id="remind" value="${esc(settings.remind || '20:30')}" aria-label="Uhrzeit"><button class="go" data-act="ics">In den Kalender</button></div><p class="msg">Zum Ändern den alten Termin im Kalender löschen und neu eintragen.</p></section>
-  <section id="zyk"><h2>Zyklus</h2><p class="soft">Damit die Vorhersage gleich losgehen kann. Später rechnet die App mit deinen eigenen Einträgen.</p><label class="f" for="cstart">Beginn der letzten Periode</label><input class="txt" type="date" id="cstart" min="2026-10-01" max="${C.today()}" value="${esc(settings.cycleStart || '')}"><label class="f" for="clen">Ungefähre Zykluslänge in Tagen</label><input class="txt" id="clen" inputmode="numeric" maxlength="2" autocomplete="off" value="${settings.cycleLen || ''}">${NOTICE}</section>
+  ${isOff('cycle') ? '' : `<section id="zyk"><h2>Zyklus</h2><p class="soft">Damit die Vorhersage gleich losgehen kann. Später rechnet die App mit deinen eigenen Einträgen.</p><label class="f" for="cstart">Beginn der letzten Periode</label><input class="txt" type="date" id="cstart" min="2026-10-01" max="${C.today()}" value="${esc(settings.cycleStart || '')}"><label class="f" for="clen">Ungefähre Zykluslänge in Tagen</label><input class="txt" id="clen" inputmode="numeric" maxlength="2" autocomplete="off" value="${settings.cycleLen || ''}">${NOTICE}</section>`}
   <section><h2>Sicherung</h2><p class="soft" style="margin-bottom:12px">Alle Daten und Fotos in einer Datei. ${settings.backup ? `Zuletzt am ${new Date(settings.backup).toLocaleDateString('de-DE')}.` : 'Noch keine Sicherung erstellt.'}</p><div class="row"><button class="go" data-act="backup">Sichern</button><button class="go alt" data-act="restore">Wiederherstellen</button></div><p class="msg">Wird die App vom Home-Bildschirm gelöscht, sind auch die Daten weg. Sichere regelmäßig.</p></section>
   <section><h2>Farbe</h2><div class="cols12" role="radiogroup" aria-label="Farbe">${COLORS.map((c) => `<button role="radio" aria-checked="${colorOf(settings.color) === c}" data-color="${c.id}"><i style="background:${c.light.plum};--c:${c.light.btn === c.light.plum ? c.light.plum2 : c.light.btn}"></i>${c.name}</button>`).join('')}</div></section>
   <section><h2>Darstellung</h2><div class="seg" role="radiogroup" aria-label="Darstellung">${[['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([v, l]) => `<button role="radio" aria-checked="${th === v}" data-theme-set="${v}">${l}</button>`).join('')}</div></section>
@@ -353,7 +389,7 @@ function route() {
     const was = dirty ? save(true) : null; draft = null;
     if (updated) { updated = false; Promise.resolve(was).then(() => location.reload()); return; }
     if ((m = h.match(/^monat-(\d+)$/)) && m[1] >= 1 && m[1] <= 12) { html = month(+m[1]); cur = 'monat'; }
-    else if (h === 'jahr') { html = year(); cur = 'jahr'; } else if (h === 'collage') { html = collage(); cur = 'collage'; } else if (h === 'mehr') html = more_(); else html = home();
+    else if (h === 'jahr') { html = year(); cur = 'jahr'; } else if (h === 'collage') { html = collage(); cur = 'collage'; } else if (h === 'mehr') html = more_(); else if (h === 'liste') html = trackerList(); else html = home();
   }
   $('#view').innerHTML = html; fit();
   $('#nav').innerHTML = PAGES.map(([id, ic, l]) => `<a href="#${id === 'tag' ? 'tag-' + t : id === 'monat' ? 'monat-' + C.monthOf(t) : id}" ${cur === id ? 'aria-current="page"' : ''}>${icon(ic)}${l}</a>`).join('');
@@ -411,6 +447,15 @@ document.addEventListener('click', async (ev) => {
   if (d.photo) return view(d.photo);
   if (d.tip) { $$('.on', b.parentElement).forEach((x) => x.classList.remove('on')); b.classList.add('on'); $('.read', b.closest('.ch')).textContent = d.tip; return; }
   if (d.color) { const y = scrollY; settings.color = d.color; saveSettings(); theme(); route(); return scrollTo(0, y); }
+  if (d.show) {
+    const on = isOff(d.show), off = settings.off || [];
+    if (!on && !isWeekly(d.show) && shown(TRACKERS).length === 1) return toast('Ein Tracker muss an bleiben');
+    settings.off = on ? off.filter((x) => x !== d.show) : [...off, d.show]; return redrawList(`[data-show="${d.show}"]`);
+  }
+  if (d.move) {
+    const [id, v] = d.move.split(':'), o = allOrder(), i = o.indexOf(id), j = i + +v; if (!o[j] || isWeekly(o[j]) !== isWeekly(id)) return;
+    [o[i], o[j]] = [o[j], o[i]]; settings.order = o; return redrawList(`[data-move="${d.move}"]`);
+  }
   if (d.themeSet) { settings.theme = d.themeSet; saveSettings(); theme(); return route(); }
   if (d.star?.includes(':')) {
     const [f, k] = d.star.split(':'), e = entries.get(k), y = scrollY; e[starField[f]] = !e[starField[f]]; 
@@ -442,6 +487,7 @@ document.addEventListener('click', async (ev) => {
     nonap: () => { put('nap.none', !draft.nap.none); redraw('nap'); },
     sign: () => { const t = tempText.trim(), n = /^[-−–]/.test(t) ? t.slice(1) : '-' + t; $('#t-temp').value = n; setTemp(n); $('#t-temp').focus(); },
     add: () => { addDate = d.date; addKind = d.kind || 'family'; $('#pick').click(); },
+    resetlist: async () => { if (!await ask('Zurücksetzen?', 'Alle Tracker sind wieder zu sehen und stehen in der ursprünglichen Reihenfolge.', 'Zurücksetzen')) return; delete settings.order; delete settings.off; redrawList(); },
     compare: () => { compare = !compare; const y = scrollY; route(); scrollTo(0, y); },
     restore: () => $('#restore').click(), backup, pdf, ics,
   }[d.act];
@@ -519,7 +565,7 @@ async function pdf() {
   try {
     busy('Dein Erinnerungsbuch wird gestaltet.');
     const { makeBook } = await import('./book.js');
-    const b = await makeBook({ entries: new Map(past().map((e) => [e.date, e])), photos: pickPhotos(), full: S.fullPhoto, color: colorOf(settings.color).light, onStep: (n) => { $('#bt').textContent = `Seite ${n}`; } });
+    const b = await makeBook({ entries: new Map(past().map((e) => [e.date, e])), photos: pickPhotos(), full: S.fullPhoto, color: colorOf(settings.color).light, off: settings.off || [], onStep: (n) => { $('#bt').textContent = `Seite ${n}`; } });
     await handOver(b, 'Mein-2027.pdf', `Dein Erinnerungsbuch ist ${C.de(b.size / 1e6)} MB groß.`);
   } catch (e) { $('#dlg').close(); ask('PDF nicht möglich', e.message, 'OK', null); }
 }

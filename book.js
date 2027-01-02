@@ -22,13 +22,13 @@ export function pdfFrom(pages) {
   return new Blob(parts, { type: 'application/pdf' });
 }
 
-export async function makeBook({ entries, photos, full, color, onStep }) {
+export async function makeBook({ entries, photos, full, color, off = [], onStep }) {
   const { ink: INK, soft: SOFT, hot: HOT, plum: PLUM } = color;
   await Promise.all([document.fonts.load('600 40px Fredoka'), document.fonts.load('600 40px Nunito')]);
   const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), out = [];
   let y = 0, open = false, head = '';
-  const list = [...entries.values()].sort((a, b) => (a.date < b.date ? -1 : 1)), s = C.stats(list);
-  const ms = C.MONTHS.map((n, i) => ({ n, s: C.stats(list.filter((e) => C.monthOf(e.date) === i + 1)) }));
+  const list = [...entries.values()].sort((a, b) => (a.date < b.date ? -1 : 1)), s = C.stats(list.map((e) => C.without(e, off))), on = (id) => !off.includes(id);
+  const ms = C.MONTHS.map((n, i) => ({ n, s: C.stats(list.filter((e) => C.monthOf(e.date) === i + 1).map((e) => C.without(e, off))) }));
   const font = (w, z, f = 'Nunito') => { g.font = `${w} ${z}px ${f}, sans-serif`; };
   const rect = (x, yy, w, h, r, col) => { g.fillStyle = col; g.beginPath(); g.roundRect(x, yy, w, h, r); g.fill(); };
   const text = (t, x, yy, col = INK, al = 'left') => { g.fillStyle = col; g.textAlign = al; g.fillText(t, x, yy); };
@@ -69,29 +69,47 @@ export async function makeBook({ entries, photos, full, color, onStep }) {
   };
 
   await page('', PLUM); font(600, 120, 'Fredoka'); text('Mein 2027', W / 2, 290, color.on, 'center'); heart(170, 430, W - 340, color.plum2);
-  font(700, 36); text(`${s.n} von 365 Tagen festgehalten`, W / 2, 1490, color.sub, 'center');
+  font(700, 36); text(`${list.filter(C.byHand).length} von 365 Tagen festgehalten`, W / 2, 1490, color.sub, 'center');
 
+  if (on('mood')) {
   await page('365 Tage Stimmung');
   { const x0 = M + 60, cw = (W - 2 * M - 60) / 12, ch = 34; font(700, 24); C.MONTHS.forEach((n, m) => text(n.slice(0, 3), x0 + (m + 0.5) * cw, y, SOFT, 'center')); y += 16;
     for (let d = 1; d <= 31; d++) { font(600, 22); text(String(d), M + 30, y + 25, SOFT, 'right'); for (let m = 1; m <= 12; m++) if (d <= C.daysIn(m)) rect(x0 + (m - 1) * cw + 3, y + 2, cw - 6, ch - 4, 8, C.moodById[entries.get(C.key(m, d))?.mood]?.color || '#eee4ea'); y += ch; }
     y += 50; C.MOODS.forEach((m, i) => { const x = M + (i % 3) * ((W - 2 * M) / 3), yy = y + Math.floor(i / 3) * 52; rect(x, yy - 24, 30, 30, 9, m.color); font(700, 27); text(`${m.name} ${s.mood.top.find((t) => t.id === m.id)?.count || '–'}`, x + 42, yy); }); y += 160; font(600, 25); text(base(s.mood.n), M, y, SOFT); }
+  }
 
-  await page('Stimmung und Kopfschmerzen');
+  if (on('mood') || on('head')) await page(['mood', 'head'].filter(on).map((x) => ({ mood: 'Stimmung', head: 'Kopfschmerzen' })[x]).join(' und '));
+  if (on('mood')) {
   await cols('Stimmung im Jahresverlauf', ms.map((o) => C.MOODS.map((m) => ({ v: o.s.mood.top.find((t) => t.id === m.id)?.count || 0, color: m.color })).filter((p) => p.v)), ms.map((o) => o.s.mood.n || ''));
   await para(s.mood.n ? `Am häufigsten: ${s.mood.top.slice(0, 3).map((m) => `${m.name} (${m.count})`).join(', ')}, ${base(s.mood.n)}` : 'Keine Stimmung erfasst.', SOFT, 600, 28);
+  }
+  if (on('head')) {
   await cols('Kopfschmerztage je Monat', ms.map((o) => (o.s.head.days ? [{ v: o.s.head.days, color: '#E5701A' }] : [])), ms.map((o) => o.s.head.days ?? ''));
   await nums([[s.head.days, 'Kopfschmerztage', base(s.head.n)], [s.head.level === null ? null : C.de(s.head.level), 'Ø Stärke (1–10)', base(s.head.levelN)], [s.head.dur === null ? null : C.dur(s.head.dur), 'Ø Dauer', base(s.head.durN)]]);
+  }
 
-  await page('Mein Alltag');
+  if (['sleep', 'water', 'meal', 'weather', 'nap', 'poop'].some(on)) await page('Mein Alltag');
+  if (on('sleep')) {
   await sub('Schlaf'); await nums([[s.sleep.dur === null ? null : C.dur(s.sleep.dur), 'Ø Schlafdauer', base(s.sleep.durN)], [s.sleep.q === null ? null : C.de(s.sleep.q), 'Ø Qualität (1–10)', base(s.sleep.qN)]]);
+  }
+  if (on('water')) {
   await sub('Trinken'); await nums([[s.water.avg === null ? null : C.liter(s.water.avg), 'Ø am Tag', base(s.water.n)], [s.water.sum === null ? null : C.liter(s.water.sum), 'gesamt', base(s.water.n)]]);
+  }
+  if (on('meal')) {
   await sub('Essen'); await nums(s.meal.how.map((h) => [s.meal.howN ? h.count + '×' : null, h.name, base(s.meal.howN)]));
   if (s.meal.top.length) await para(s.meal.top.slice(0, 10).map((t) => (t.count > 1 ? `${t.text} (${t.count}×)` : t.text)).join(', '), INK, 600, 30);
+  }
+  if (on('weather')) {
   await sub('Wetter'); const dg = (v) => C.de(v) + ' °C';
   await nums([[s.weather.avg === null ? null : dg(s.weather.avg), 'Ø Temperatur', base(s.weather.n)], [s.weather.min && dg(s.weather.min.weather.temp), 'Kältester Tag', s.weather.min ? `${C.fmtShort(s.weather.min.date)}, ${base(s.weather.n)}` : ''], [s.weather.max && dg(s.weather.max.weather.temp), 'Wärmster Tag', s.weather.max ? `${C.fmtShort(s.weather.max.date)}, ${base(s.weather.n)}` : '']]);
   if (s.weather.desc.length) await para(s.weather.desc.slice(0, 6).map((d) => `${d.text} ${d.count}×`).join(', ') + ` (${base(s.weather.descN)})`, SOFT, 600, 28);
+  }
+  if (on('nap')) {
   await sub('Oskar Nap'); await nums([[s.nap.avg === null ? null : C.dur(s.nap.avg), 'Ø an Schlaftagen', base(s.nap.slept)], [s.nap.none, 'Tage ohne Schlaf', base(s.nap.n)]]);
+  }
+  if (on('poop')) {
   await sub('Kacki'); await nums([[s.poop.sum, 'gesamt', base(s.poop.n)]]);
+  }
   if (s.care.items.length) { await page('Me Time'); for (const i of s.care.items.slice(0, 60)) await para(i.count > 1 ? `${i.text}  ${i.count}×` : i.text); y += 10; await para(base(s.care.n), SOFT, 600, 26); }
   if (s.family.length) { await page('Family Time'); await moments(s.family, 'family', 'familyStar'); }
   if (s.yt.n || s.tw.n) {

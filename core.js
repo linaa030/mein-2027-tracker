@@ -116,6 +116,9 @@ export const filled = {
   video: (e) => Object.values(e.video).some(Boolean), stream: (e) => Object.values(e.stream).some(Boolean),
 };
 export const isEmpty = (e) => !Object.values(filled).some((f) => f(e)) && !e.weather.tempManual && !e.weather.descManual;
+/** Kopie ohne die Angaben ausgeblendeter Tracker; gespeichert bleibt alles. */
+const PARTS = { meal: ['meal', 'mealHow', 'recipe'], family: ['family', 'familyStar'] };
+export const without = (e, off) => { const n = normalize({}, e.date), o = { ...e }; for (const id of off) for (const f of PARTS[id] || [id]) o[f] = n[f]; return o; };
 /** Selbst etwas eingetragen? Altes, früher automatisch geholtes Wetter allein zählt nicht als erfasster Tag. */
 export const byHand = (e) => Object.entries(filled).some(([k, f]) => (k === 'weather' ? e.weather.tempManual || e.weather.descManual : true) && f(e));
 /** Minuten gesamt; nichts oder 0:00 gilt als nicht erfasst. */
@@ -206,7 +209,7 @@ export function stats(list) {
     nap: { n: none.length + slept.length, slept: slept.length, avg: avg(slept.map((e) => minutes(e.nap))), none: none.length + slept.length ? none.length : null },
     sleep: { n: has('sleep').length, durN: lain.length, dur: avg(lain.map((e) => minutes(e.sleep))), qN: rated.length, q: avg(rated.map((e) => e.sleep.q10)) },
     water: { n: water.length, avg: avg(water.map((e) => e.water)), sum: water.length ? water.reduce((a, e) => a + e.water, 0) : null },
-    tops: [['Interpreten', 'song', 'artist'], ['Podcasts', 'quote', 'podcast']].map(([name, g, f]) => ({ name, ...top(has(g).map((e) => e[g][f])) })).filter((t) => t.n),
+    tops: [['Interpreten', 'song', 'artist'], ['Podcasts', 'quote', 'podcast']].map(([name, g, f]) => ({ name, id: g, ...top(has(g).map((e) => e[g][f])) })).filter((t) => t.n),
     songs: has('song'), quotes: has('quote'), videos: has('video'), streams: has('stream'), fav: { n: has('favday').length, list: has('favday'), by: WEEK.map((name, i) => ({ name, count: has('favday').filter((e) => e.favday === i).length })) },
     yt: watchStats(L, 'yt', (x) => x.n), tw: watchStats(L, 'tw', minutes),
     recipes: L.filter((e) => e.recipe), family: has('family'),
