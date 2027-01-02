@@ -18,12 +18,15 @@ const TRACKERS = [
   { id: 'family', name: 'Lieblingsmomente' }, { id: 'event', name: 'Besondere Tage' }, { id: 'weather', name: 'Wetter' },
   { id: 'yt', name: 'YouTube' }, { id: 'tw', name: 'Twitch' },
   { id: 'series', name: 'Serien' }, { id: 'film', name: 'Filme' }, { id: 'audio', name: 'Hörbücher' },
+  { id: 'friends', name: 'Freunde' }, { id: 'spend', name: 'Ausgaben' }, { id: 'stress', name: 'Stresslevel' },
 ];
 
 /** Kommen nur sonntags dazu. */
 const WEEKLY = [{ id: 'song', name: 'Song der Woche' }, { id: 'favday', name: 'Lieblingstag der Woche' }, { id: 'quote', name: 'Podcast-Zitat' }, { id: 'video', name: 'YouTube-Video der Woche' }, { id: 'stream', name: 'Twitch-Moment der Woche' }];
 /** Damit startet eine ganz neue App; alles andere lässt sich unter „Tracker anpassen“ dazuschalten. */
 const BASE = ['mood', 'rating', 'sleep', 'cycle', 'water', 'selfcare', 'sport', 'family'];
+/** Kommen bei allen erst einmal ausgeschaltet dazu, auch in schon benutzten Apps. */
+const OPTIONAL = ['friends', 'spend', 'stress'];
 /** Eigene Reihenfolge und ausgeblendete Tracker; neue, noch unbekannte stehen am Ende. */
 const isOff = (id) => !!settings.off?.includes(id);
 const arranged = (list) => { const o = settings.order || [], at = (t) => { const i = o.indexOf(t.id); return i < 0 ? 1e3 + list.indexOf(t) : i; }; return [...list].sort((a, b) => at(a) - at(b)); };
@@ -141,13 +144,14 @@ Object.assign(SEC, {
   stream: ({ stream: s }) => `${field('stream.who', s.who, 'Kanal')}${field('stream.topic', s.topic, 'Spiel oder Thema')}<label class="f" for="t-stream.moment">Bester Moment</label>${area('stream.moment', s.moment, 'Bester Moment')}`,
 });
 /** Schon benutzte Kanalnamen als Vorschläge, damit immer gleich geschrieben wird. */
-const known = (g) => { const m = new Map(); for (const e of entries.values()) for (const x of e[g].list) if (x.who && !(g === 'sport' && MOVES.includes(x.who))) m.set(x.who.toLocaleLowerCase('de'), x.who); return `<datalist id="dl-${g}">${[...m.values()].sort((a, b) => a.localeCompare(b, 'de')).map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist>`; };
+const PICK = { sport: ['Spazieren', 'Joggen', 'Yoga', 'Krafttraining', 'Radfahren', 'Schwimmen', 'Tanzen'], spend: ['Einkaufen', 'Essen & Trinken', 'Ausgehen', 'Kleidung', 'Fahrt', 'Uni', 'Wohnen', 'Geschenke'] };
+const known = (g) => { const m = new Map(); for (const e of entries.values()) for (const x of e[g].list) if (x.who && !PICK[g]?.includes(x.who)) m.set(x.who.toLocaleLowerCase('de'), x.who); return `<datalist id="dl-${g}">${[...m.values()].sort((a, b) => a.localeCompare(b, 'de')).map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist>`; };
 const watch = (g, name, amount) => (d) => {
   const o = d[g]; if (o.has && !o.list.length) o.list.push(blank(g));
   return `<label class="f">Hast du ${name} geschaut?</label><div class="opts two" role="radiogroup" aria-label="${name} geschaut">${opt(`data-seen="${g}:0"`, o.has === false, 'Nein')}${opt(`data-seen="${g}:1"`, o.has === true, 'Ja')}</div>`
     + (o.has ? o.list.map((x, i) => `<div class="ent" role="group" aria-label="Kanal ${i + 1}"><div class="dh"><label for="t-${g}.list.${i}.who">Kanal</label>${o.list.length > 1 ? `<button class="clr" data-drop="${g}:${i}" aria-label="Kanal ${i + 1} entfernen">${icon('x')}</button>` : ''}</div><input class="txt" id="t-${g}.list.${i}.who" data-text="${g}.list.${i}.who" list="dl-${g}" autocomplete="off" value="${esc(x.who)}">${amount(`${g}.list.${i}`, x)}</div>`).join('') + known(g) + `<button class="link" data-more="${g}">${icon('plus')}Weiteren Kanal hinzufügen</button>` : '');
 };
-const blank = (g) => ({ yt: { who: '', n: null }, tw: { who: '', h: null, m: null }, series: { who: '', n: null, done: false, stars: null }, film: { who: '', stars: null }, event: { who: '', place: '', note: '' }, sport: { who: '', h: null, m: null }, audio: { who: '', h: null, m: null, done: false, stars: null } })[g];
+const blank = (g) => ({ yt: { who: '', n: null }, tw: { who: '', h: null, m: null }, series: { who: '', n: null, done: false, stars: null }, film: { who: '', stars: null }, event: { who: '', place: '', note: '' }, sport: { who: '', h: null, m: null }, friends: { who: '', acts: [], with: '' }, spend: { who: '', cents: null }, audio: { who: '', h: null, m: null, done: false, stars: null } })[g];
 Object.assign(SEC, {
   yt: watch('yt', 'YouTube', (p, x) => `<label class="f">Wie viele Videos?</label>${stepper(p + '.n', x.n, 'Videos', '', false, 99)}`),
   tw: watch('tw', 'Twitch', (p, x) => duration(p, x, 24)),
@@ -160,9 +164,17 @@ const media = (g, q, more, amount, entry) => (d) => {
   return `<label class="f">${q}</label><div class="opts two" role="radiogroup" aria-label="${q}">${opt(`data-seen="${g}:0"`, o.has === false, 'Nein')}${opt(`data-seen="${g}:1"`, o.has === true, 'Ja')}</div>`
     + (o.has ? o.list.map((x, i) => `<div class="ent" role="group" aria-label="${entry ? 'Eintrag' : 'Titel'} ${i + 1}">${entry ? entry(`${g}.list.${i}`, x, o.list.length > 1) : `<div class="dh"><label for="t-${g}.list.${i}.who">Titel</label>${o.list.length > 1 ? `<button class="clr" data-drop="${g}:${i}" aria-label="${entry ? 'Eintrag' : 'Titel'} ${i + 1} entfernen">${icon('x')}</button>` : ''}</div><input class="txt" id="t-${g}.list.${i}.who" data-text="${g}.list.${i}.who" list="dl-${g}" autocomplete="off" value="${esc(x.who)}">`}${amount(`${g}.list.${i}`, x)}</div>`).join('') + known(g) + `<button class="link" data-more="${g}">${icon('plus')}${more}</button>` : '');
 };
-const MOVES = ['Spazieren', 'Joggen', 'Yoga', 'Krafttraining', 'Radfahren', 'Schwimmen', 'Tanzen'];
+const pick = (g, q, other) => (p, x, many) => `<div class="dh"><span>${q}</span>${many ? `<button class="clr" data-drop="${g}:${p.split('.')[2]}" aria-label="Eintrag entfernen">${icon('x')}</button>` : ''}</div><div class="chips mv" role="radiogroup" aria-label="${q}">${PICK[g].map((v) => `<button role="radio" aria-checked="${x.who === v}" data-move-it="${p}:${v}">${v}</button>`).join('')}</div><label class="f" for="t-${p}.who">${other}</label><input class="txt" id="t-${p}.who" data-text="${p}.who" list="dl-${g}" autocomplete="off" placeholder="Hier selbst reinschreiben" value="${esc(PICK[g].includes(x.who) ? '' : x.who)}">`;
+/** Die häufigsten Namen zum Antippen */
+const pals = () => C.top([...entries.values()].flatMap((e) => e.friends.list.flatMap((x) => C.people(x.with)))).list.slice(0, 8).map((x) => x.name);
+const same = (a, b) => a.toLocaleLowerCase('de') === b.toLocaleLowerCase('de');
+const friend = (p, x, many) => `<div class="dh"><span>Was habt ihr gemacht?</span>${many ? `<button class="clr" data-drop="friends:${p.split('.')[2]}" aria-label="Eintrag entfernen">${icon('x')}</button>` : ''}</div><div class="chips mv" role="group" aria-label="Was habt ihr gemacht?">${C.ACTS.map((v) => `<button role="checkbox" aria-checked="${x.acts.includes(v)}" data-act-it="${p}:${v}">${v}</button>`).join('')}</div>${field(p + '.who', x.who, 'Etwas anderes gemacht?', 'placeholder="Hier selbst reinschreiben"')}${field(p + '.with', x.with, 'Mit wem?', 'placeholder="Namen mit Komma trennen"')}${pals().length ? `<div class="chips mv" role="group" aria-label="Namen" style="margin-top:10px">${pals().map((v, i) => `<button role="checkbox" aria-checked="${C.people(x.with).some((n) => same(n, v))}" data-pal="${p}:${i}">${esc(v)}</button>`).join('')}</div>` : ''}`;
+const money = (p, x) => `<label class="f" for="t-${p}.eur">Wie viel?</label><div class="eur"><input class="txt" id="t-${p}.eur" data-eur="${p}.cents" inputmode="decimal" maxlength="10" autocomplete="off" placeholder="0,00" value="${x.cents === null ? '' : C.euro(x.cents).replace(' €', '')}"><span>€</span></div>`;
 Object.assign(SEC, {
-  sport: media('sport', 'Hast du dich bewegt?', 'Weitere Bewegung hinzufügen', (p, x) => duration(p, x, 24), (p, x, many) => `<div class="dh"><span>Was hast du gemacht?</span>${many ? `<button class="clr" data-drop="sport:${p.split('.')[2]}" aria-label="Eintrag entfernen">${icon('x')}</button>` : ''}</div><div class="chips mv" role="radiogroup" aria-label="Was hast du gemacht?">${MOVES.map((v) => `<button role="radio" aria-checked="${x.who === v}" data-move-it="${p}:${v}">${v}</button>`).join('')}</div><label class="f" for="t-${p}.who">Etwas anderes gemacht?</label><input class="txt" id="t-${p}.who" data-text="${p}.who" list="dl-sport" autocomplete="off" placeholder="Hier selbst reinschreiben" value="${esc(MOVES.includes(x.who) ? '' : x.who)}">`),
+  sport: media('sport', 'Hast du dich bewegt?', 'Weitere Bewegung hinzufügen', (p, x) => duration(p, x, 24), pick('sport', 'Was hast du gemacht?', 'Etwas anderes gemacht?')),
+  friends: media('friends', 'Hast du Freunde getroffen?', 'Weiteres Treffen hinzufügen', () => '', friend),
+  spend: media('spend', 'Hast du Geld ausgegeben?', 'Weitere Ausgabe hinzufügen', money, pick('spend', 'Wofür?', 'Für etwas anderes?')),
+  stress: (d) => `<label class="f">Wie gestresst warst du?</label><div class="ten" role="radiogroup" aria-label="Stresslevel von 1 bis 10">${Array.from({ length: 10 }, (_, i) => `<button role="radio" aria-checked="${d.stress === i + 1}" data-stress="${i + 1}">${i + 1}</button>`).join('')}</div><p class="msg">1 ist ganz entspannt, 10 ist sehr gestresst.</p>`,
   event: (d) => d.event.list.map((x, i) => `<div class="ent" role="group" aria-label="Event ${i + 1}"><div class="dh"><label for="t-event.list.${i}.who">Was war los?</label><button class="clr" data-drop="event:${i}" aria-label="Event ${i + 1} entfernen">${icon('x')}</button></div><input class="txt" id="t-event.list.${i}.who" data-text="event.list.${i}.who" autocomplete="off" placeholder="Hochzeit, Familienfest, Konzert …" value="${esc(x.who)}">${field(`event.list.${i}.place`, x.place, 'Wo?')}<label class="f" for="t-event.list.${i}.note">Wie war’s?</label>${area(`event.list.${i}.note`, x.note, 'Wie war’s?')}</div>`).join('') + `<button class="link" data-more="event">${icon('plus')}${d.event.list.length ? 'Weiteres' : 'Besonderes'} Event einfügen</button>`,
   series: media('series', 'Hast du eine Serie geschaut?', 'Weitere Serie hinzufügen', (p, x) => `<label class="f">Wie viele Folgen?</label>${stepper(p + '.n', x.n, 'Folgen', '', false, 99)}${ending(p, x, 'Zu Ende geschaut', 'Wie fandest du sie?')}`),
   film: media('film', 'Hast du einen Film geschaut?', 'Weiteren Film hinzufügen', (p, x) => rate(p, x.stars, 'Wie fandest du ihn?')),
@@ -280,6 +292,8 @@ function numbers(s, p, pn) {
   const pv = (v, n) => (p ? `${pn}: ${v === null ? 'keine Angaben' : `${v} (${on(n)})`}` : '');
   return {
     rating: `<div class="nums">${num('Ø Bewertung', s.rating.avg === null ? null : C.de(s.rating.avg), on(s.rating.n), p && pv(p.rating.avg === null ? null : C.de(p.rating.avg), p.rating.n))}${num('Tage mit 9 oder 10', s.rating.top, on(s.rating.n), p && pv(p.rating.top, p.rating.n))}</div>`,
+    stress: `<div class="nums">${num('Ø Stresslevel', s.stress.avg === null ? null : C.de(s.stress.avg), on(s.stress.n), p && pv(p.stress.avg === null ? null : C.de(p.stress.avg), p.stress.n))}${num('Tage mit 8 oder mehr', s.stress.high, on(s.stress.n), p && pv(p.stress.high, p.stress.n))}</div>`,
+    spend: `<div class="nums">${num('Ausgegeben', s.spend.sum === null ? null : C.euro(s.spend.sum), on(s.spend.sumN), p && pv(p.spend.sum === null ? null : C.euro(p.spend.sum), p.spend.sumN))}${num('Tage ohne Ausgaben', s.spend.free, on(s.spend.n), p && pv(p.spend.free, p.spend.n))}</div>`,
     sleep: `<div class="nums">${num('Ø Schlafdauer', s.sleep.dur === null ? null : C.dur(s.sleep.dur), on(s.sleep.durN), p && pv(p.sleep.dur === null ? null : C.dur(p.sleep.dur), p.sleep.durN))}${num('Ø Qualität (1–10)', s.sleep.q === null ? null : C.de(s.sleep.q), on(s.sleep.qN), p && pv(p.sleep.q === null ? null : C.de(p.sleep.q), p.sleep.qN))}</div>`,
     water: `<div class="nums">${num('Ø am Tag', s.water.avg === null ? null : C.liter(s.water.avg), on(s.water.n), p && pv(p.water.avg === null ? null : C.liter(p.water.avg), p.water.n))}${num('Gesamt', s.water.sum === null ? null : C.liter(s.water.sum), on(s.water.n), p && pv(p.water.sum === null ? null : C.liter(p.water.sum), p.water.n))}</div>`,
     poop: `<div class="nums">${num('Gesamt', s.poop.sum, on(s.poop.n), p && pv(p.poop.sum, p.poop.n))}</div>`,
@@ -342,6 +356,10 @@ const join = (...a) => a.filter(Boolean).map(esc).join(', ');
 const eventLi = (x) => `<li>${dlink(x.date)}<span class="t"><strong>${esc(x.who || 'Ohne Titel')}</strong>${x.place ? `<em>${esc(x.place)}</em>` : ''}${x.note ? `<span class="en">${esc(x.note)}</span>` : ''}</span></li>`;
 const eventCard = (s) => card('Besondere Tage', s.events.length ? `<div class="nums">${num(s.events.length === 1 ? 'Fest oder Event' : 'Feste und Events', s.events.length, '')}</div><div class="ch">${more(s.events.map(eventLi), 12, 'Weitere')}</div>` : none());
 const sportCard = (s) => watchCard('Bewegung', s.sport, 'Zeit gesamt', C.dur, C.dur, ['Tage mit Bewegung', 'Das hast du gemacht', 'Weitere']);
+const dayBars = (l, n = 8) => hbars(l.slice(0, n).map((x) => ({ ...x, txt: daysTxt(x.count) })), l[0].count);
+const friendCard = ({ friends: f }, yr) => card('Freunde', `<div class="nums">${num('Tage mit Freunden', f.days, on(f.n))}</div>` + (f.who.length ? `<div class="ch"><h3>Mit wem am meisten</h3>${dayBars(f.who)}</div>` : '') + (f.acts.length ? `<div class="ch"><h3>Das habt ihr gemacht</h3>${dayBars(f.acts)}</div>` : '') + (!yr && f.list.length ? `<div class="ch"><h3>Eure Treffen</h3>${more(f.list.map((x) => `<li>${dlink(x.date)}<span class="t">${esc(x.what || 'Treffen')}${x.with ? `<em>mit ${esc(x.with)}</em>` : ''}</span></li>`), 6, 'Weitere')}</div>` : ''));
+const spendBy = ({ spend: o }) => { const l = o.by.filter((x) => x.total); return l.length ? `<div class="ch"><h3>Wofür</h3>${hbars(l.slice(0, 10).map((x) => ({ name: x.name, count: x.total, txt: C.euro(x.total) })), l[0].total)}</div>` : ''; };
+const daySum = (e) => (e.spend.has ? e.spend.list.reduce((a, x) => a + (x.cents || 0), 0) : 0) || null;
 const favLi = (e) => `<li>${dlink(e.date)}<span class="t">${C.WEEK[e.favday] ?? 'Ohne Tag'}${e.favwhy ? `<em>${esc(e.favwhy)}</em>` : ''}</span></li>`;
 const songLi = ({ date, song: s }) => `<li>${dlink(date)}<span class="t">${esc(s.title || 'Ohne Titel')}${s.artist || s.year ? `<em>${join(s.artist, s.year)}</em>` : ''}</span></li>`;
 const quoteLi = ({ date, quote: q }) => `<li>${dlink(date)}<span class="t">${q.text ? `„${esc(q.text)}“` : ''}<em>${join(q.who, q.podcast, q.title, q.minute && `Minute ${q.minute}`)}</em></span></li>`;
@@ -379,7 +397,8 @@ function month(m) {
     selfcare: card('Me Time', careList(s)),
     family: card('Lieblingsmomente', highlights(s.family, 'family')),
     weather: card('Wetter', N.weather + line('Temperatur im Verlauf', temps, ks.length, ['1.', ks.length + '.'])),
-    yt: ytCard(s), tw: twCard(s), ...mediaCards(s), event: eventCard(s), sport: sportCard(s), ...weekly(s),
+    yt: ytCard(s), tw: twCard(s), ...mediaCards(s), friends: friendCard(s), spend: card('Ausgaben', N.spend + spendBy(s) + (s.spend.sum ? daily('Ausgaben je Tag', ks, ax, daySum, C.euro, 'var(--btn)') : '')), stress: card('Stresslevel', N.stress + (s.stress.n ? daily('Stress je Tag', ks, ax, (e) => e.stress, String, 'var(--btn)') : '')),
+    event: eventCard(s), sport: sportCard(s), ...weekly(s),
   };
   return `<header class="bar">${nav(m > 1 && 'monat-' + (m - 1), 'left', 'Vorheriger Monat')}<div><h1>${C.MONTHS[m - 1]}</h1><span class="soft">${s.n ? (s.n === 1 ? '1 erfasster Tag' : s.n + ' erfasste Tage') : '2027'}</span></div>${nav(m < 12 && 'monat-' + (m + 1), 'right', 'Nächster Monat')}</header>${bdayMonth(m)}${isOff('mood') ? vs : ''}${stack(cards)}${card('Fotocollage', pics.length ? mosaic(pics) : none('Noch keine Fotos.'))}`;
 }
@@ -400,7 +419,9 @@ function year() {
     meal: card('Essen', N.meal + (s.meal.top.length ? `<div class="ch"><h3>Am häufigsten gegessen</h3><ul class="l">${s.meal.top.slice(0, 8).map((t) => `<li><span class="t">${esc(t.text)}</span><b>${t.count}×</b></li>`).join('')}</ul></div>` : '')) + (s.recipes.length ? card('Meine Rezepte', more(s.recipes.map(recipe), 15, 'Weitere Rezepte')) : ''),
     weather: card('Wetter', N.weather + line('Ø Temperatur je Monat', ms.map((o, x) => ({ x, v: o.s.weather.avg, tip: `${o.n}: ${deg(o.s.weather.avg)} (${on(o.s.weather.n)})` })).filter((p) => p.v !== null), 12, ini)),
     nap: card('Mittagsschläfchen', N.nap + (s.nap.slept ? columns('Ø Dauer je Monat in Minuten', ms.map((o, i) => ({ ax: ini[i], lab: o.s.nap.avg ? Math.round(o.s.nap.avg) : '', tip: `${o.n}: ${o.s.nap.avg ? `${C.dur(o.s.nap.avg)} (${on(o.s.nap.slept)})` : 'nicht erfasst'}`, parts: o.s.nap.avg ? [{ v: o.s.nap.avg, color: '#A56BC6' }] : [] }))) : '')),
-    yt: ytCard(s), tw: twCard(s), ...mediaCards(s, true), event: eventCard(s), sport: sportCard(s), ...weekly(s, true),
+    yt: ytCard(s), tw: twCard(s), ...mediaCards(s, true), friends: friendCard(s, true), spend: card('Ausgaben', N.spend + spendBy(s) + (s.spend.sum ? columns('Ausgaben je Monat in Euro', ms.map((o, i) => ({ ax: ini[i], lab: o.s.spend.sum ? C.de(o.s.spend.sum / 100, 0) : '', tip: `${o.n}: ${o.s.spend.sum === null ? 'nicht erfasst' : `${C.euro(o.s.spend.sum)} (${on(o.s.spend.sumN)})`}`, parts: o.s.spend.sum ? [{ v: o.s.spend.sum, color: 'var(--btn)' }] : [] }))) : '')),
+    stress: card('Stresslevel', N.stress + (s.stress.n ? columns('Ø Stress je Monat', ms.map((o, i) => ({ ax: ini[i], lab: o.s.stress.avg === null ? '' : C.de(o.s.stress.avg), tip: `${o.n}: ${o.s.stress.avg === null ? 'nicht erfasst' : `${C.de(o.s.stress.avg)} (${on(o.s.stress.n)})`}`, parts: o.s.stress.avg === null ? [] : [{ v: o.s.stress.avg, color: 'var(--btn)' }] }))) : '')),
+    event: eventCard(s), sport: sportCard(s), ...weekly(s, true),
   };
   return `<header class="hero" style="padding-bottom:26px"><h1>Mein 2027</h1>${yearHeart()}<p>${s.n ? `${s.n} von 365 Tagen festgehalten` : 'Dein Erinnerungsbuch füllt sich mit jedem Tag'}</p><button class="go" data-act="pdf">Als PDF sichern</button></header>${stack(cards)}${card('Fotocollage', pics.length ? mosaic(pics) + `<a class="link" href="#collage">Alle Fotos ansehen${icon('right')}</a>` : none('Noch keine Fotos.'))}`;
 }
@@ -490,7 +511,8 @@ document.addEventListener('input', (ev) => {
   const e = ev.target, d = e.dataset;
   if (d.bd) return setBday(e);
   if (!draft) return;
-  if (d.text) { put(d.text, e.value); fit(e.parentElement); if (d.text.startsWith('sport.')) $$('.mv button', e.closest('.ent')).forEach((x) => x.setAttribute('aria-checked', 'false')); }
+  if (d.text) { put(d.text, e.value); fit(e.parentElement); if (PICK[d.text.split('.')[0]]) $$('.mv button', e.closest('.ent')).forEach((x) => x.setAttribute('aria-checked', 'false')); }
+  else if (d.eur) put(d.eur, C.cents(e.value));
   else if (d.num) { const s = e.value.replace(/\D/g, ''); put(d.num, s === '' ? null : Math.min(+d.max, +s)); showNum(d.num); }
   else if (e.id === 't-temp') setTemp(e.value);
   else if (e.id === 't-desc') { draft.weather.desc = e.value; draft.weather.descManual = true; dirty = true; }
@@ -502,6 +524,7 @@ function setTemp(text) {
   m.textContent = bad ? 'Bitte eine Zahl eingeben, zum Beispiel −3,5.' : ''; m.classList.toggle('bad', !!bad);
 }
 document.addEventListener('change', (ev) => {
+  if (ev.target.dataset.eur && draft) { const e = ev.target, v = C.cents(e.value); if (v === null && e.value.trim()) toast('Bitte einen Betrag wie 12,50 eingeben'); e.value = v === null ? '' : C.euro(v).replace(' €', ''); return; }
   const e = ev.target;
   if (e.id === 'jump' && C.isDay(e.value) && e.value <= C.latest()) { const px = e.dataset.prefix, d = isWeekly(px.split('-')[1]) ? C.sundayFor(e.value, C.latest()) : e.value; if (d) go(px + d); }
   if (e.id === 'cstart') { if (e.value && (e.value < '2026-10-01' || e.value > C.today())) { e.value = settings.cycleStart || ''; return toast('Bitte ein Datum bis heute wählen'); } settings.cycleStart = e.value || null; saveSettings(); toast('Gemerkt'); }
@@ -541,7 +564,10 @@ document.addEventListener('click', async (ev) => {
     if (d.mood) { put('mood', draft.mood === d.mood ? null : d.mood); return redraw('mood'); }
     if (d.has) { const v = d.has === '1'; put('head.has', draft.head.has === v ? null : v); return redraw('head'); }
     if (d.q) { put('sleep.q10', draft.sleep.q10 === +d.q ? null : +d.q); return redraw('sleep'); }
-    if (d.moveIt) { const [p, v] = d.moveIt.split(':'); put(p + '.who', at(p).who === v ? '' : v); return redraw('sport'); }
+    if (d.moveIt) { const [p, v] = d.moveIt.split(':'); put(p + '.who', at(p).who === v ? '' : v); return redraw(p.split('.')[0]); }
+    if (d.actIt) { const [p, v] = d.actIt.split(':'), a = at(p).acts; put(p + '.acts', a.includes(v) ? a.filter((x) => x !== v) : [...a, v]); return redraw('friends'); }
+    if (d.pal) { const [p, i] = d.pal.split(':'), v = pals()[i], l = C.people(at(p).with); put(p + '.with', (l.some((n) => same(n, v)) ? l.filter((n) => !same(n, v)) : [...l, v]).join(', ')); return redraw('friends'); }
+    if (d.stress) { put('stress', draft.stress === +d.stress ? null : +d.stress); return redraw('stress'); }
     if (d.rating) { put('rating', draft.rating === +d.rating ? null : +d.rating); return redraw('rating'); }
     if (d.fav) { put('favday', draft.favday === +d.fav ? null : +d.fav); return redraw('favday'); }
     if (d.per) { const v = d.per === '1'; put('cycle.has', draft.cycle.has === v ? null : v); return redraw('cycle'); }
@@ -550,7 +576,7 @@ document.addEventListener('click', async (ev) => {
     if (d.seen) { const [g, v] = d.seen.split(':'), on = v === '1'; put(g + '.has', draft[g].has === on ? null : on); return redraw(g); }
     if (d.rate) { const [p, v] = d.rate.split(':'); put(p + '.stars', at(p).stars === +v ? null : +v); return redraw(p.split('.')[0]); }
     if (d.done) { put(d.done + '.done', !at(d.done).done); return redraw(d.done.split('.')[0]); }
-    if (d.more) { draft[d.more].list.push(blank(d.more)); redraw(d.more); if (d.more === 'sport') return; return $(`[id="t-${d.more}.list.${draft[d.more].list.length - 1}.who"]`).focus(); }
+    if (d.more) { draft[d.more].list.push(blank(d.more)); redraw(d.more); if (PICK[d.more] || d.more === 'friends') return; return $(`[id="t-${d.more}.list.${draft[d.more].list.length - 1}.who"]`).focus(); }
     if (d.drop) { const [g, i] = d.drop.split(':'); draft[g].list.splice(+i, 1); dirty = true; return redraw(g); }
     if (d.level) { put('head.level', draft.head.level === +d.level ? null : +d.level); return redraw('head'); }
     if (d.pain) { const t = draft.head.types; put('head.types', t.includes(d.pain) ? t.filter((x) => x !== d.pain) : [...t, d.pain]); return redraw('head'); }
@@ -670,9 +696,10 @@ function theme() { const t = settings.theme; if (t === 'light' || t === 'dark') 
   try { localStorage.setItem('farbe', v); } catch { /* nur für den ersten Moment beim Öffnen */ } }
 /** Nur beim allerersten Öffnen ohne irgendwelche Daten; wer die App schon benutzt, behält alles wie es ist. */
 function firstStart() {
-  if (settings.start) return;
+  const neu = OPTIONAL.filter((id) => !settings.opt?.includes(id));
+  if (settings.start) { if (neu.length) { settings.off = [...new Set([...(settings.off || []), ...neu])]; settings.opt = [...OPTIONAL]; saveSettings(); } return; }
   const fresh = !entries.size && !photos.size && Object.keys(settings).every((k) => k === 'id');
-  settings.start = fresh ? 'neu' : 'alt'; if (fresh) settings.off = [...TRACKERS, ...WEEKLY].map((t) => t.id).filter((id) => !BASE.includes(id));
+  settings.start = fresh ? 'neu' : 'alt'; settings.opt = [...OPTIONAL]; if (!fresh) settings.off = [...new Set([...(settings.off || []), ...neu])]; else settings.off = [...TRACKERS, ...WEEKLY].map((t) => t.id).filter((id) => !BASE.includes(id));
   saveSettings();
 }
 async function load() { const a = await S.loadAll(); entries.clear(); photos.clear(); a.entries.forEach((e) => entries.set(e.date, e)); a.photos.forEach((p) => photos.set(p.id, p)); settings = a.settings; theme(); }

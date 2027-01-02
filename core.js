@@ -51,6 +51,13 @@ const int = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : null
 const str = (v) => (typeof v === 'string' ? v : '');
 const num = (v, lo, hi) => (typeof v === 'number' && isFinite(v) && v >= lo && v <= hi ? v : null);
 
+/** Vorauswahl bei Freunde; mehreres gleichzeitig möglich. */
+export const ACTS = ['Feiern', 'Essen gehen', 'Café', 'Kino', 'Shoppen', 'Spieleabend', 'Kochen', 'Spazieren'];
+/** „Mia, Lea und Tom“ in einzelne Namen */
+export const people = (t) => t.split(/[,;\n&]|\s+und\s+/i).map((x) => x.trim().replace(/\s+/g, ' ')).filter(Boolean);
+/** Betrag wie „12,50“ oder „1.200“ in Cent, sonst null */
+export const cents = (t) => { let s = t.replace(/[\s€]/g, ''); if (/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(s)) s = s.replace(/\./g, ''); return /^\d{1,6}([.,]\d{0,2})?$/.test(s) ? Math.round(+s.replace(',', '.') * 100) : null; };
+export const euro = (c) => `${(c / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
 /** YouTube und Twitch: geschaut ja/nein und beliebig viele Kanäle. */
 const watched = (o, item) => ({ has: typeof o?.has === 'boolean' ? o.has : null, list: Array.isArray(o?.list) ? o.list.map((x) => ({ who: str(x?.who), ...item(x) })) : [] });
 /** Bringt jeden Eintrag (neu, geladen oder importiert) in eine gültige Form. Fehlendes bleibt null. */
@@ -61,7 +68,7 @@ export function normalize(e, date) {
   return {
     date,
     mood: moodById[e?.mood] ? e.mood : null,
-    rating: int(e?.rating, 1, 10),
+    rating: int(e?.rating, 1, 10), stress: int(e?.stress, 1, 10),
     poop: int(e?.poop, 0, 10),
     sleep: { h: int(sl.h, 0, 24), m: int(sl.m, 0, 59), q10: int(sl.q10, 1, 10) ?? (int(sl.q, 1, 5) ? sl.q * 2 : null) },
     water: int(e?.water, 0, 9999),
@@ -86,6 +93,8 @@ export function normalize(e, date) {
     film: watched(e?.film, (x) => ({ stars: int(x?.stars, 1, 5) })),
     audio: watched(e?.audio, (x) => ({ h: int(x?.h, 0, 24), m: int(x?.m, 0, 59), done: x?.done === true, stars: int(x?.stars, 1, 5) })),
     sport: watched(e?.sport, (x) => ({ h: int(x?.h, 0, 24), m: int(x?.m, 0, 59) })),
+    friends: watched(e?.friends, (x) => ({ acts: Array.isArray(x?.acts) ? ACTS.filter((a) => x.acts.includes(a)) : [], with: str(x?.with) })),
+    spend: watched(e?.spend, (x) => ({ cents: int(x?.cents, 0, 99999999) })),
     event: { list: (Array.isArray(e?.event?.list) ? e.event.list : []).map((x) => ({ who: str(x?.who), place: str(x?.place), note: str(x?.note) })) },
     // Wochenrückblick, gehört immer zum Sonntag; favday: 0 = Montag bis 6 = Sonntag
     song: { title: str(so.title), artist: str(so.artist), year: str(so.year) },
@@ -108,9 +117,9 @@ export function tidy(d) {
   e.head.note = e.head.note.trim(); e.weather.desc = e.weather.desc.trim();
   if (e.head.has !== true) Object.assign(e.head, { level: null, h: null, m: null, types: [], note: '' });
   e.cycle.note = e.cycle.note.trim(); if (e.cycle.has !== true) e.cycle.flow = null;
-  for (const g of ['yt', 'tw', 'series', 'film', 'audio', 'sport']) {
-    for (const x of e[g].list) { x.who = x.who.trim().replace(/\s+/g, ' '); if (x.done === false) x.stars = null; }
-    e[g].list = e[g].has ? e[g].list.filter((x) => x.who || [x.n, x.h, x.m, x.stars].some((v) => v != null) || x.done) : [];
+  for (const g of ['yt', 'tw', 'series', 'film', 'audio', 'sport', 'friends', 'spend']) {
+    for (const x of e[g].list) { x.who = x.who.trim().replace(/\s+/g, ' '); if (x.done === false) x.stars = null; if (x.with) x.with = people(x.with).join(', '); }
+    e[g].list = e[g].has ? e[g].list.filter((x) => x.who || [x.n, x.h, x.m, x.stars, x.cents].some((v) => v != null) || x.done || x.acts?.length || x.with) : [];
   }
   e.event.list = e.event.list.map((x) => ({ who: x.who.trim(), place: x.place.trim(), note: x.note.trim() })).filter((x) => x.who || x.place || x.note);
   if (e.nap.none) e.nap.h = e.nap.m = null;
@@ -118,7 +127,7 @@ export function tidy(d) {
   return e;
 }
 export const filled = {
-  mood: (e) => e.mood !== null, rating: (e) => e.rating !== null, poop: (e) => e.poop !== null,
+  mood: (e) => e.mood !== null, rating: (e) => e.rating !== null, stress: (e) => e.stress !== null, friends: (e) => e.friends.has !== null, spend: (e) => e.spend.has !== null, poop: (e) => e.poop !== null,
   sleep: (e) => e.sleep.h !== null || e.sleep.m !== null || e.sleep.q10 !== null, water: (e) => e.water !== null,
   head: (e) => e.head.has !== null, selfcare: (e) => !!e.selfcare, meal: (e) => !!(e.meal || e.mealHow || e.recipe),
   weather: (e) => e.weather.temp !== null || !!e.weather.desc,
@@ -199,6 +208,11 @@ function watchStats(L, g, val, nameless = 'Ohne Kanal') {
   }
   return { n: asked.length, days: asked.length ? yes.length : null, sum: withVal.size ? sum : null, sumN: withVal.size, by: [...by.values()].map(({ name, total, dates, last, done = false, stars = null }) => ({ name, total, days: dates.size, last, done, stars })).sort((a, b) => b.total - a.total || b.days - a.days || a.name.localeCompare(b.name, 'de')) };
 }
+/** Mit wem und was; gezählt werden Tage, nicht Einträge. */
+function friendStats(l) {
+  const met = l.filter((e) => e.friends.has), day = (e, f) => [...new Map(e.friends.list.flatMap(f).map((n) => [n.toLocaleLowerCase('de'), n])).values()];
+  return { n: l.length, days: l.length ? met.length : null, who: top(met.flatMap((e) => day(e, (x) => people(x.with)))).list, acts: top(met.flatMap((e) => day(e, (x) => [...x.acts, x.who].filter(Boolean)))).list, list: met.flatMap((e) => e.friends.list.map((x) => ({ date: e.date, what: [...x.acts, x.who].filter(Boolean).join(', '), with: x.with }))) };
+}
 export function stats(list) {
   const L = [...list].sort((a, b) => (a.date < b.date ? -1 : 1));
   const has = (k) => L.filter(filled[k]);
@@ -214,6 +228,8 @@ export function stats(list) {
     n: L.filter(byHand).length,
     mood: { n: mood.length, top: MOODS.map((m) => ({ ...m, count: mood.filter((e) => e.mood === m.id).length })).filter((m) => m.count).sort((a, b) => b.count - a.count) },
     rating: { n: has('rating').length, avg: avg(has('rating').map((e) => e.rating)), top: has('rating').length ? has('rating').filter((e) => e.rating >= 9).length : null },
+    stress: { n: has('stress').length, avg: avg(has('stress').map((e) => e.stress)), high: has('stress').length ? has('stress').filter((e) => e.stress >= 8).length : null },
+    friends: friendStats(has('friends')), spend: { ...watchStats(L, 'spend', (x) => x.cents, 'Ohne Angabe'), free: has('spend').length ? has('spend').filter((e) => !e.spend.has).length : null },
     poop: { n: poop.length, sum: poop.length ? poop.reduce((a, e) => a + e.poop, 0) : null },
     head: { n: head.length, days: head.length ? pain.length : null, level: avg(lev.map((e) => e.head.level)), levelN: lev.length, dur: avg(pd.map((e) => minutes(e.head))), durN: pd.length, types: tally(pain.flatMap((e) => e.head.types)) },
     care: { n: care.length, items: tally(care.flatMap((e) => e.selfcare.split(/[\n,;]+/))) },

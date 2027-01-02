@@ -88,9 +88,12 @@ export async function makeBook({ entries, photos, full, color, off = [], onStep 
   await nums([[s.head.days, 'Kopfschmerztage', base(s.head.n)], [s.head.level === null ? null : C.de(s.head.level), 'Ø Stärke (1–10)', base(s.head.levelN)], [s.head.dur === null ? null : C.dur(s.head.dur), 'Ø Dauer', base(s.head.durN)]]);
   }
 
-  if (['rating', 'sleep', 'water', 'meal', 'weather', 'nap', 'poop'].some(on)) await page('Mein Alltag');
+  if (['rating', ...(s.stress.n ? ['stress'] : []), 'sleep', 'water', 'meal', 'weather', 'nap', 'poop'].some(on)) await page('Mein Alltag');
   if (on('rating')) {
   await sub('Tagesbewertung'); await nums([[s.rating.avg === null ? null : C.de(s.rating.avg), 'Ø Bewertung (1–10)', base(s.rating.n)], [s.rating.top, 'Tage mit 9 oder 10', base(s.rating.n)]]);
+  }
+  if (on('stress') && s.stress.n) {
+  await sub('Stresslevel'); await nums([[C.de(s.stress.avg), 'Ø Stress (1–10)', base(s.stress.n)], [s.stress.high, 'Tage mit 8 oder mehr', base(s.stress.n)]]);
   }
   if (on('sleep')) {
   await sub('Schlaf'); await nums([[s.sleep.dur === null ? null : C.dur(s.sleep.dur), 'Ø Schlafdauer', base(s.sleep.durN)], [s.sleep.q === null ? null : C.de(s.sleep.q), 'Ø Qualität (1–10)', base(s.sleep.qN)]]);
@@ -127,6 +130,14 @@ export async function makeBook({ entries, photos, full, color, off = [], onStep 
     const o = s[g]; if (!o.by.length) continue;
     await page(t); await nums([[o.days, l, base(o.n)], [o.sum === null ? null : C.dur(o.sum), 'Zeit gesamt', base(o.sumN)]]);
     for (const x of o.by.slice(0, 25)) await para(`${x.name}: ${x.total ? C.dur(x.total) + ', ' : ''}${x.days === 1 ? '1 Tag' : x.days + ' Tage'}`, INK, 600, 30);
+  }
+  if (s.friends.days) {
+    await page('Freunde'); await nums([[s.friends.days, 'Tage mit Freunden', base(s.friends.n)]]);
+    for (const [t, l] of [['Mit wem am meisten', s.friends.who], ['Das habt ihr gemacht', s.friends.acts]]) if (l.length) { await sub(t); for (const x of l.slice(0, 15)) await para(`${x.name}: ${x.count === 1 ? '1 Tag' : x.count + ' Tage'}`, INK, 600, 30); y += 14; }
+  }
+  if (s.spend.sum) {
+    await page('Ausgaben'); await nums([[C.euro(s.spend.sum), 'Ausgegeben', base(s.spend.sumN)], [s.spend.free, 'Tage ohne Ausgaben', base(s.spend.n)]]);
+    for (const x of s.spend.by.filter((x) => x.total).slice(0, 25)) await para(`${x.name}: ${C.euro(x.total)}`, INK, 600, 30);
   }
   if (s.events.length) {
     await page('Besondere Tage');
