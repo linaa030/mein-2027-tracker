@@ -276,7 +276,7 @@ SEC.cycle = (d) => {
     + `<label class="f">Beschwerden</label><div class="chips">${C.SYMPTOMS.map((t) => `<button role="checkbox" aria-checked="${y.sym.includes(t)}" data-sym="${t}">${t}</button>`).join('')}</div><label class="f" for="t-cycle.note">Notiz</label>${area('cycle.note', y.note, 'Notiz zum Zyklus')}`;
 };
 const starField = { family: 'familyStar' };
-const secInner = (t) => `<h2>${esc(t.name)}${starField[t.id] ? starBtn(t.id, draft[starField[t.id]]) : ''}${yes(t) ? undo(t) : ''}</h2>${SEC[t.id](draft, yes(t))}`;
+const secInner = (t, h = 'h2') => `<${h}>${esc(t.name)}${starField[t.id] ? starBtn(t.id, draft[starField[t.id]]) : ''}${yes(t) ? undo(t) : ''}</${h}>${SEC[t.id](draft, yes(t))}`;
 /** Im Check-in stehen diese Tracker gemeinsam in einem Feld „Medien“. */
 const MEDIA = ['yt', 'tw', 'series', 'film', 'audio', 'song', 'quote', 'video', 'stream'];
 const isDaily = (t) => TRACKERS.includes(t);
@@ -292,16 +292,19 @@ const restBtn = (l) => { const n = openMedia().length; return n > 1 || (n && l.s
 const backBtn = (l) => (l.some(gone) ? '<button class="chg bk" data-act="showno">Ausgeblendete wieder zeigen</button>' : '');
 const mediaList = () => trackersOn(draft.date).filter((t) => MEDIA.includes(t.id));
 const mediaBox = (l) => `<div class="card"><div class="mh mt"><h2>Medien</h2><a class="link" href="#medien">Auswählen</a></div>${l.map((t) => `<section class="mrow" id="s-${t.id}"${gone(t) ? ' hidden' : ''}>${rowInner(t)}</section>`).join('')}<div id="mrest">${restBtn(l)}${backBtn(l)}</div></div>`;
-/** Die Tracker eines Tages, mehrere Medien zu einem Eintrag „Medien“ zusammengefasst. */
+/** „Mein Tag“: Stimmung, Bewertung, Me Time und Lieblingsmomente stehen gemeinsam in einem Feld. */
+const RECAP = ['mood', 'rating', 'selfcare', 'family'];
+const GROUPS = [['recap', 'Mein Tag', RECAP], ['media', 'Medien', MEDIA]];
+const recapBox = (l) => `<div class="card"><div class="mh mt"><h2>Mein Tag</h2></div>${l.map((t) => `<section class="trow" id="s-${t.id}">${secInner(t, 'h3')}</section>`).join('')}</div>`;
+/** Die Tracker eines Tages, zusammengehörende als ein Eintrag mit Liste. */
 function pages(date) {
-  const all = trackersOn(date), l = all.filter((t) => MEDIA.includes(t.id));
-  return l.length < 2 ? all : all.flatMap((t) => (t === l[0] ? [{ id: 'media', name: 'Medien', list: l }] : l.includes(t) ? [] : [t]));
+  return GROUPS.reduce((all, [id, name, ids]) => { const l = all.filter((t) => ids.includes(t.id)); return l.length < 2 ? all : all.flatMap((t) => (t === l[0] ? [{ id, name, list: l }] : l.includes(t) ? [] : [t])); }, trackersOn(date));
 }
-const box = (t) => (t.list ? mediaBox(t.list) : `<div class="card">${section(t)}</div>`);
+const box = (t) => (t.list ? (t.id === 'recap' ? recapBox : mediaBox)(t.list) : `<div class="card">${section(t)}</div>`);
 const section = (t) => `<section id="s-${t.id}">${secInner(t)}</section>`;
 function redraw(id) {
   const el = $('#s-' + id), t = el && draft && trackersOn(draft.date).find((x) => x.id === id); if (!t) return;
-  const row = el.className === 'mrow'; el.innerHTML = (row ? rowInner : secInner)(t); if (row) el.hidden = gone(t); fit(el);
+  const row = el.className === 'mrow'; el.innerHTML = row ? rowInner(t) : secInner(t, el.className === 'trow' ? 'h3' : 'h2'); if (row) el.hidden = gone(t); fit(el);
   const r = $('#mrest'); if (r && row) r.innerHTML = restBtn(mediaList()) + backBtn(mediaList());
 }
 const fit = (r = document) => $$('textarea', r).forEach((t) => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; });
@@ -368,7 +371,7 @@ function checkin(date) {
 }
 function tracker(id, date) {
   openDay(date);
-  const L = pages(date); if (!L.some((t) => t.id === id)) id = L.find((t) => t.list || MEDIA.includes(t.id)).id;
+  const L = pages(date); if (!L.some((t) => t.id === id)) id = (L.find((t) => t.list?.some((x) => x.id === id)) || L.find((t) => GROUPS.find((g) => g[0] === id)?.[2].includes(t.id))).id;
   const i = L.findIndex((t) => t.id === id), t = L[i], N = L.length, p = L[(i + N - 1) % N], n = L[(i + 1) % N];
   return dayBar(C.fmtDay(date) === C.fmtDay(C.today()) ? 'Heute' : date > C.today() ? 'Morgen' : 'Rückschau', date, `tracker-${id}-`, isWeekly(id) ? 7 : 1) + `${box(t)}${SAVE}
   <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><a class="link" href="#tracker-${p.id}-${date}">${icon('left')}${esc(p.name)}</a><a class="link" style="text-align:right" href="#tracker-${n.id}-${date}">${esc(n.name)}${icon('right')}</a></div>`;
@@ -616,7 +619,7 @@ function route() {
   const h = location.hash.slice(1), t = C.today(); let m, html, cur = 'start';
   const okDay = (d) => C.isDay(d) && d <= C.latest();
   if ((m = h.match(/^tag-(\d{4}-\d\d-\d\d)$/)) && okDay(m[1])) { html = checkin(m[1]); cur = 'tag'; }
-  else if ((m = h.match(/^tracker-([a-z]+)-(\d{4}-\d\d-\d\d)$/)) && okDay(m[2]) && trackersOn(m[2]).some((x) => x.id === m[1] || (m[1] === 'media' && MEDIA.includes(x.id)))) { html = tracker(m[1], m[2]); cur = 'tag'; }
+  else if ((m = h.match(/^tracker-([a-z]+)-(\d{4}-\d\d-\d\d)$/)) && okDay(m[2]) && trackersOn(m[2]).some((x) => x.id === m[1] || GROUPS.some((g) => g[0] === m[1] && g[2].includes(x.id)))) { html = tracker(m[1], m[2]); cur = 'tag'; }
   else {
     const was = dirty ? save(true) : null; draft = null; carry();
     if (updated) { updated = false; Promise.resolve(was).then(() => location.reload()); return; }
