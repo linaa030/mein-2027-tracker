@@ -16,7 +16,7 @@ const TRACKERS = [
 ];
 
 /** Kommen nur sonntags dazu. */
-const WEEKLY = [{ id: 'song', name: 'Song der Woche' }, { id: 'favday', name: 'Lieblingstag der Woche' }, { id: 'quote', name: 'Podcast-Zitat' }];
+const WEEKLY = [{ id: 'song', name: 'Song der Woche' }, { id: 'favday', name: 'Lieblingstag der Woche' }, { id: 'quote', name: 'Podcast-Zitat' }, { id: 'video', name: 'YouTube-Video der Woche' }, { id: 'stream', name: 'Twitch-Moment der Woche' }];
 const trackersOn = (date) => (C.isSunday(date) ? [...TRACKERS, ...WEEKLY] : TRACKERS);
 const isWeekly = (id) => WEEKLY.some((t) => t.id === id);
 
@@ -127,6 +127,8 @@ Object.assign(SEC, {
   song: ({ song: s }) => field('song.title', s.title, 'Titel') + field('song.artist', s.artist, 'Interpret') + field('song.year', s.year, 'Erscheinungsjahr', 'inputmode="numeric" maxlength="4"'),
   favday: (d) => `<div class="week" role="radiogroup" aria-label="Lieblingstag">${C.WEEK.map((w, i) => `<button role="radio" aria-checked="${d.favday === i}" data-fav="${i}" aria-label="${w}">${w.slice(0, 2)}</button>`).join('')}</div>`,
   quote: ({ quote: q }) => `<label class="f" for="t-quote.text">Zitat</label>${area('quote.text', q.text, 'Zitat')}${field('quote.who', q.who, 'Wer hat’s gesagt?')}${field('quote.podcast', q.podcast, 'Podcast')}${field('quote.title', q.title, 'Titel der Folge')}${field('quote.minute', q.minute, 'Minute')}`,
+  video: ({ video: v }) => field('video.title', v.title, 'Titel') + field('video.channel', v.channel, 'Kanal') + field('video.link', v.link, 'Link', 'inputmode="url" autocapitalize="off"'),
+  stream: ({ stream: s }) => `${field('stream.who', s.who, 'Streamer')}${field('stream.topic', s.topic, 'Spiel oder Thema')}<label class="f" for="t-stream.moment">Bester Moment</label>${area('stream.moment', s.moment, 'Bester Moment')}`,
 });
 const starField = { family: 'familyStar' };
 const secInner = (t) => `<h2><b>${trackersOn(draft.date).indexOf(t) + 1}.</b> ${esc(t.name)}${starField[t.id] ? starBtn(t.id, draft[starField[t.id]]) : ''}</h2>${SEC[t.id](draft)}`;
@@ -227,10 +229,14 @@ const weeks = (n) => (n === 1 ? 'aus 1 Woche' : `aus ${n} Wochen`);
 const join = (...a) => a.filter(Boolean).map(esc).join(', ');
 const songLi = ({ date, song: s }) => `<li>${dlink(date)}<span class="t">${esc(s.title || 'Ohne Titel')}${s.artist || s.year ? `<em>${join(s.artist, s.year)}</em>` : ''}</span></li>`;
 const quoteLi = ({ date, quote: q }) => `<li>${dlink(date)}<span class="t">${q.text ? `„${esc(q.text)}“` : ''}<em>${join(q.who, q.podcast, q.title, q.minute && `Minute ${q.minute}`)}</em></span></li>`;
+const videoLi = ({ date, video: v }) => `<li>${dlink(date)}<span class="t">${esc(v.title || 'Ohne Titel')}${v.channel ? `<em>${esc(v.channel)}</em>` : ''}${v.link ? `<em class="rz">${linked(v.link)}</em>` : ''}</span></li>`;
+const streamLi = ({ date, stream: s }) => `<li>${dlink(date)}<span class="t">${esc(s.who || s.topic || 'Twitch')}${s.who && s.topic ? `<em>${esc(s.topic)}</em>` : ''}${s.moment ? (s.who && s.topic ? '' : '\n') + linked(s.moment) : ''}</span></li>`;
 /** Wochenrückblick für Monat und Jahr; ohne Einträge erscheint nichts. */
 const weekly = (s, yr) => (s.songs.length ? card(yr ? 'Songs des Jahres' : 'Songs der Woche', more(s.songs.map(songLi), 12, 'Weitere Songs')) : '')
   + (s.fav.n ? card('Lieblingstage', (yr ? hbars(s.fav.by, Math.max(...s.fav.by.map((b) => b.count))) : `<ul class="l">${s.fav.list.map((e) => `<li>${dlink(e.date)}<span class="t">${C.WEEK[e.favday]}</span></li>`).join('')}</ul>`) + `<p class="msg">${weeks(s.fav.n)}</p>`) : '')
-  + (s.quotes.length ? card('Podcast-Zitate', more(s.quotes.map(quoteLi), 8, 'Weitere Zitate')) : '');
+  + (s.quotes.length ? card('Podcast-Zitate', more(s.quotes.map(quoteLi), 8, 'Weitere Zitate')) : '')
+  + (s.videos.length ? card('YouTube-Videos', more(s.videos.map(videoLi), 8, 'Weitere Videos')) : '')
+  + (s.streams.length ? card('Twitch-Momente', more(s.streams.map(streamLi), 8, 'Weitere Momente')) : '');
 
 function month(m) {
   const list = monthEntries(m), s = C.stats(list), ks = C.DAYS.filter((k) => C.monthOf(k) === m), cmp = compare && m > 1;

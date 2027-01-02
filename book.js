@@ -103,6 +103,12 @@ export async function makeBook({ entries, photos, full, onStep }) {
     await page('Podcast-Zitate');
     for (const { date, quote: q } of s.quotes) { await room(110); font(700, 28); text(C.fmtDay(date), M, y, HOT); y += 44; if (q.text) await para(`„${q.text}“`); await para([q.who, q.podcast, q.title, q.minute && `Minute ${q.minute}`].filter(Boolean).join(', '), SOFT, 600, 27); y += 30; }
   }
+  if (s.videos.length || s.streams.length) {
+    await page('YouTube und Twitch');
+    const item = async (date, lines) => { const [a, ...r] = lines.filter(Boolean); await room(110); font(700, 28); text(C.fmtDay(date), M, y, HOT); y += 44; await para(a); for (const l of r) await para(l, SOFT, 600, 27); y += 26; };
+    if (s.videos.length) { await sub('YouTube-Videos'); for (const { date, video: v } of s.videos) await item(date, [v.title || 'Ohne Titel', v.channel, v.link]); }
+    if (s.streams.length) { await sub('Twitch-Momente'); for (const { date, stream: t } of s.streams) await item(date, [[t.who, t.topic].filter(Boolean).join(', '), t.moment]); }
+  }
   if (s.recipes.length) { await page('Meine Rezepte'); await moments(s.recipes, 'recipe', ''); }
 
   const slots = [[[M, 210, W - 2 * M, 760], [M, 990, 500, 600], [M + 520, 990, 500, 600]], [[M, 210, 500, 620], [M + 520, 210, 500, 620], [M, 850, W - 2 * M, 740]]];

@@ -45,7 +45,7 @@ const num = (v, lo, hi) => (typeof v === 'number' && isFinite(v) && v >= lo && v
 
 /** Bringt jeden Eintrag (neu, geladen oder importiert) in eine gültige Form. Fehlendes bleibt null. */
 export function normalize(e, date) {
-  const h = e?.head || {}, n = e?.nap || {}, w = e?.weather || {}, sl = e?.sleep || {}, so = e?.song || {}, qu = e?.quote || {};
+  const h = e?.head || {}, n = e?.nap || {}, w = e?.weather || {}, sl = e?.sleep || {}, so = e?.song || {}, qu = e?.quote || {}, vi = e?.video || {}, st = e?.stream || {};
   // Frühere Fassungen: Schlafqualität ging von 1 bis 5 (q), Family hatte ein zweites Feld, „Oski Memories“ und „Jan & Me“ gehören jetzt zu Family.
   const old = typeof e?.family !== 'string';
   return {
@@ -74,6 +74,8 @@ export function normalize(e, date) {
     song: { title: str(so.title), artist: str(so.artist), year: str(so.year) },
     favday: int(e?.favday, 0, 6),
     quote: { text: str(qu.text), podcast: str(qu.podcast), title: str(qu.title), who: str(qu.who), minute: str(qu.minute) },
+    video: { title: str(vi.title), channel: str(vi.channel), link: str(vi.link) },
+    stream: { who: str(st.who), topic: str(st.topic), moment: str(st.moment) },
     updatedAt: num(e?.updatedAt, 0, 1e15) ?? 0,
   };
 }
@@ -81,7 +83,7 @@ export function normalize(e, date) {
 export function tidy(d) {
   const e = normalize(structuredClone(d), d.date);
   for (const f of ['selfcare', 'meal', 'recipe', 'family']) e[f] = e[f].trim();
-  for (const g of ['song', 'quote']) for (const f in e[g]) e[g][f] = e[g][f].trim();
+  for (const g of ['song', 'quote', 'video', 'stream']) for (const f in e[g]) e[g][f] = e[g][f].trim();
   e.head.note = e.head.note.trim(); e.weather.desc = e.weather.desc.trim();
   if (e.head.has !== true) Object.assign(e.head, { level: null, h: null, m: null, types: [], note: '' });
   if (e.nap.none) e.nap.h = e.nap.m = null;
@@ -95,6 +97,7 @@ export const filled = {
   weather: (e) => e.weather.temp !== null || !!e.weather.desc,
   nap: (e) => e.nap.none || e.nap.h !== null || e.nap.m !== null, family: (e) => !!e.family,
   song: (e) => Object.values(e.song).some(Boolean), favday: (e) => e.favday !== null, quote: (e) => Object.values(e.quote).some(Boolean),
+  video: (e) => Object.values(e.video).some(Boolean), stream: (e) => Object.values(e.stream).some(Boolean),
 };
 export const isEmpty = (e) => !Object.values(filled).some((f) => f(e)) && !e.weather.tempManual && !e.weather.descManual;
 /** Selbst etwas eingetragen? Automatisches Wetter allein zählt nicht als erfasster Tag. */
@@ -148,7 +151,7 @@ export function stats(list) {
     nap: { n: none.length + slept.length, slept: slept.length, avg: avg(slept.map((e) => minutes(e.nap))), none: none.length + slept.length ? none.length : null },
     sleep: { n: has('sleep').length, durN: lain.length, dur: avg(lain.map((e) => minutes(e.sleep))), qN: rated.length, q: avg(rated.map((e) => e.sleep.q10)) },
     water: { n: water.length, avg: avg(water.map((e) => e.water)), sum: water.length ? water.reduce((a, e) => a + e.water, 0) : null },
-    songs: has('song'), quotes: has('quote'), fav: { n: has('favday').length, list: has('favday'), by: WEEK.map((name, i) => ({ name, count: has('favday').filter((e) => e.favday === i).length })) },
+    songs: has('song'), quotes: has('quote'), videos: has('video'), streams: has('stream'), fav: { n: has('favday').length, list: has('favday'), by: WEEK.map((name, i) => ({ name, count: has('favday').filter((e) => e.favday === i).length })) },
     recipes: L.filter((e) => e.recipe), family: has('family'),
   };
 }
