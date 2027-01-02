@@ -123,6 +123,10 @@ export async function makeBook({ entries, photos, full, color, off = [], onStep 
       for (const x of o.by.slice(0, 25)) await para(`${x.name}: ${x.total ? each(x.total) + ', ' : ''}${x.days === 1 ? '1 Tag' : x.days + ' Tage'}`, INK, 600, 30);
     }
   }
+  if (s.events.length) {
+    await page('Besondere Tage');
+    for (const x of s.events) { await room(130); font(700, 28); text(C.fmtDay(x.date), M, y, HOT); y += 44; await para(x.who || 'Ohne Titel', INK, 700, 32); if (x.place) await para(x.place, SOFT, 600, 27); if (x.note) await para(x.note, INK, 600, 29); y += 28; }
+  }
   for (const [g, t, info] of [['series', 'Serien', (x) => [x.total && (x.total === 1 ? '1 Folge' : `${x.total} Folgen`), x.done && 'zu Ende geschaut']], ['film', 'Filme', (x) => [C.fmtDay(x.last)]], ['audio', 'Hörbücher', (x) => [x.total && C.dur(x.total), x.done && 'zu Ende gehört']]]) {
     const o = s[g]; if (!o.by.length) continue;
     await page(t);

@@ -85,6 +85,7 @@ export function normalize(e, date) {
     series: watched(e?.series, (x) => ({ n: int(x?.n, 0, 99), done: x?.done === true, stars: int(x?.stars, 1, 5) })),
     film: watched(e?.film, (x) => ({ stars: int(x?.stars, 1, 5) })),
     audio: watched(e?.audio, (x) => ({ h: int(x?.h, 0, 24), m: int(x?.m, 0, 59), done: x?.done === true, stars: int(x?.stars, 1, 5) })),
+    event: { list: (Array.isArray(e?.event?.list) ? e.event.list : []).map((x) => ({ who: str(x?.who), place: str(x?.place), note: str(x?.note) })) },
     // Wochenrückblick, gehört immer zum Sonntag; favday: 0 = Montag bis 6 = Sonntag
     song: { title: str(so.title), artist: str(so.artist), year: str(so.year) },
     favday: int(e?.favday, 0, 6), favwhy: str(e?.favwhy),
@@ -110,6 +111,7 @@ export function tidy(d) {
     for (const x of e[g].list) { x.who = x.who.trim().replace(/\s+/g, ' '); if (x.done === false) x.stars = null; }
     e[g].list = e[g].has ? e[g].list.filter((x) => x.who || [x.n, x.h, x.m, x.stars].some((v) => v != null) || x.done) : [];
   }
+  e.event.list = e.event.list.map((x) => ({ who: x.who.trim(), place: x.place.trim(), note: x.note.trim() })).filter((x) => x.who || x.place || x.note);
   if (e.nap.none) e.nap.h = e.nap.m = null;
   if (!e.family) e.familyStar = false;
   return e;
@@ -120,7 +122,7 @@ export const filled = {
   head: (e) => e.head.has !== null, selfcare: (e) => !!e.selfcare, meal: (e) => !!(e.meal || e.mealHow || e.recipe),
   weather: (e) => e.weather.temp !== null || !!e.weather.desc,
   nap: (e) => e.nap.none || e.nap.h !== null || e.nap.m !== null, family: (e) => !!e.family, yt: (e) => e.yt.has !== null, cycle: (e) => e.cycle.has !== null || e.cycle.sym.length > 0 || !!e.cycle.note, tw: (e) => e.tw.has !== null,
-  series: (e) => e.series.has !== null, film: (e) => e.film.has !== null, audio: (e) => e.audio.has !== null,
+  series: (e) => e.series.has !== null, film: (e) => e.film.has !== null, audio: (e) => e.audio.has !== null, event: (e) => e.event.list.length > 0,
   song: (e) => Object.values(e.song).some(Boolean), favday: (e) => e.favday !== null || !!e.favwhy, quote: (e) => Object.values(e.quote).some(Boolean),
   video: (e) => Object.values(e.video).some(Boolean), stream: (e) => Object.values(e.stream).some(Boolean),
 };
@@ -223,6 +225,7 @@ export function stats(list) {
     songs: has('song'), quotes: has('quote'), videos: has('video'), streams: has('stream'), fav: { n: L.filter((e) => e.favday !== null).length, list: has('favday'), by: WEEK.map((name, i) => ({ name, count: has('favday').filter((e) => e.favday === i).length })) },
     yt: watchStats(L, 'yt', (x) => x.n), tw: watchStats(L, 'tw', minutes),
     series: watchStats(L, 'series', (x) => x.n, 'Ohne Titel'), film: watchStats(L, 'film', () => 1, 'Ohne Titel'), audio: watchStats(L, 'audio', minutes, 'Ohne Titel'),
+    events: L.flatMap((e) => e.event.list.map((x) => ({ date: e.date, ...x }))),
     recipes: L.filter((e) => e.recipe), family: has('family'),
   };
 }
