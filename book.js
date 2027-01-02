@@ -79,7 +79,7 @@ export async function makeBook({ entries, photos, week = [], full, color, off = 
     y += 50; C.MOODS.forEach((m, i) => { const x = M + (i % 3) * ((W - 2 * M) / 3), yy = y + Math.floor(i / 3) * 52; rect(x, yy - 24, 30, 30, 9, m.color); font(700, 27); text(`${m.name} ${s.mood.top.find((t) => t.id === m.id)?.count || '–'}`, x + 42, yy); }); y += 160; font(600, 25); text(base(s.mood.n), M, y, SOFT); }
   }
 
-  if (on('mood') || on('head')) await page(['mood', 'head'].filter(on).map((x) => ({ mood: 'Stimmung', head: 'Kopfschmerzen' })[x]).join(' und '));
+  { const t = [on('mood') && 'Stimmung', on('head') ? 'Kopfschmerzen' : on('sick') && s.sick.n && 'Krank'].filter(Boolean); if (t.length) await page(t.join(' und ')); }
   if (on('mood')) {
   await cols('Stimmung im Jahresverlauf', ms.map((o) => C.MOODS.map((m) => ({ v: o.s.mood.top.find((t) => t.id === m.id)?.count || 0, color: m.color })).filter((p) => p.v)), ms.map((o) => o.s.mood.n || ''));
   await para(s.mood.n ? `Am häufigsten: ${s.mood.top.slice(0, 3).map((m) => `${m.name} (${m.count})`).join(', ')}, ${base(s.mood.n)}` : 'Keine Stimmung erfasst.', SOFT, 600, 28);
@@ -87,6 +87,11 @@ export async function makeBook({ entries, photos, week = [], full, color, off = 
   if (on('head')) {
   await cols('Kopfschmerztage je Monat', ms.map((o) => (o.s.head.days ? [{ v: o.s.head.days, color: C.PASTEL.head }] : [])), ms.map((o) => o.s.head.days ?? ''));
   await nums([[s.head.days, 'Kopfschmerztage', base(s.head.n)], [s.head.level === null ? null : C.de(s.head.level), 'Ø Stärke (1–10)', base(s.head.levelN)], [s.head.dur === null ? null : C.dur(s.head.dur), 'Ø Dauer', base(s.head.durN)]]);
+  }
+
+  if (on('sick') && s.sick.n) {
+  await sub('Krank'); await nums([[s.sick.days, 'Tage krank', base(s.sick.n)]]);
+  if (s.sick.types.length) await para(s.sick.types.slice(0, 8).map((t) => `${t.text} (${t.count}×)`).join(', '), INK, 600, 30);
   }
 
   if (['rating', ...(s.stress.n ? ['stress'] : []), 'sleep', 'water', 'meal', 'weather', 'nap', 'poop'].some(on)) await page('Mein Alltag');

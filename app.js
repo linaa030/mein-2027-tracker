@@ -10,7 +10,7 @@ const PREVIEW = !!window.claude || window.top !== window.self;
 
 const TRACKERS = [
   { id: 'mood', name: 'Stimmung' }, { id: 'rating', name: 'Tagesbewertung' }, { id: 'sleep', name: 'Mein Schlaf' },
-  { id: 'poop', name: 'Kacki' }, { id: 'head', name: 'Kopfschmerzen' },
+  { id: 'poop', name: 'Kacki' }, { id: 'sick', name: 'Krank' }, { id: 'head', name: 'Kopfschmerzen' },
   { id: 'cycle', name: 'Zyklus' },
   { id: 'water', name: 'Trinken' }, { id: 'meal', name: 'Essen' },
   { id: 'nap', name: 'Mittagsschläfchen' }, { id: 'selfcare', name: 'Me Time' },
@@ -133,6 +133,7 @@ const SEC = {
     ${duration('head', d.head, 24)}
     <label class="f">Art</label><div class="opts two">${C.PAINS.map((p) => opt(`data-pain="${p}"`, d.head.types.includes(p), p, 'checkbox')).join('')}</div>
     <label class="f" for="t-head.note">Notiz</label>${area('head.note', d.head.note, 'Notiz')}` : ''),
+  sick: (d) => `<label class="f">Warst du krank?</label><div class="opts two" role="radiogroup" aria-label="Krank">${opt('data-sick="0"', d.sick.has === false, 'Nein')}${opt('data-sick="1"', d.sick.has === true, 'Ja')}</div>` + (d.sick.has ? `<label class="f">Was hattest du?</label><div class="chips">${C.ILLS.map((t) => `<button role="checkbox" aria-checked="${d.sick.types.includes(t)}" data-ill="${t}">${t}</button>`).join('')}</div>${field('sick.other', d.sick.other, 'Etwas anderes?')}<label class="f" for="t-sick.note">Notiz</label>${area('sick.note', d.sick.note, 'Notiz zum Kranksein')}` : ''),
   selfcare: (d) => `${area('selfcare', d.selfcare, 'Me Time')}${plainPics(d.date, 'selfcare')}${addPhoto(d.date, 'selfcare')}`,
   meal: (d) => {
     const l = d.meal.list; begin('meal', l);
@@ -312,15 +313,18 @@ const mediaList = () => trackersOn(draft.date).filter((t) => MEDIA.includes(t.id
 const mediaBox = (l) => `<div class="card"><div class="mh mt"><h2>Medien</h2><a class="link" href="#medien">Auswählen</a></div>${l.map((t) => `<section class="mrow" id="s-${t.id}"${gone(t) ? ' hidden' : ''}>${rowInner(t)}</section>`).join('')}<div id="mrest">${restBtn(l)}${backBtn(l)}</div></div>`;
 /** „Mein Tag“: Stimmung, Bewertung, Stresslevel, Me Time und Lieblingsmomente stehen gemeinsam in einem Feld. */
 const RECAP = ['mood', 'rating', 'stress', 'selfcare', 'family'];
-const GROUPS = [['recap', 'Mein Tag', RECAP], ['media', 'Medien', MEDIA]];
-const recapBox = (l) => `<div class="card"><div class="mh mt"><h2>Mein Tag</h2></div>${l.map((t) => `<section class="trow" id="s-${t.id}">${secInner(t, 'h3')}</section>`).join('')}</div>`;
+/** „Gesundheit“: Name in der Übersicht und der Wert dazu, immer in dieser Reihenfolge. */
+const HEALTH = [['sick', 'Krank', 'sick'], ['head', 'Kopfschmerzen', 'head'], ['cycle', 'Periode', 'period']];
+const HIDS = HEALTH.map((h) => h[0]);
+const GROUPS = [['recap', 'Mein Tag', RECAP], ['health', 'Gesundheit', HIDS], ['media', 'Medien', MEDIA]];
+const recapBox = (l, name) => `<div class="card"><div class="mh mt"><h2>${name}</h2></div>${l.map((t) => `<section class="trow" id="s-${t.id}">${secInner(t, 'h3')}</section>`).join('')}</div>`;
 /** Der Stresslevel steht immer direkt unter der Tagesbewertung, der Rest in der eigenen Reihenfolge. */
 const stressUp = (l) => { const a = l.findIndex((t) => t.id === 'stress'); if (a < 0 || !l.some((t) => t.id === 'rating')) return; const [x] = l.splice(a, 1); l.splice(l.findIndex((t) => t.id === 'rating') + 1, 0, x); };
 /** Die Tracker eines Tages, zusammengehörende als ein Eintrag mit Liste. */
 function pages(date) {
-  return GROUPS.reduce((all, [id, name, ids]) => { const l = all.filter((t) => ids.includes(t.id)); if (id === 'recap') stressUp(l); return l.length < 2 ? all : all.flatMap((t) => (t === all.find((x) => l.includes(x)) ? [{ id, name, list: l }] : l.includes(t) ? [] : [t])); }, trackersOn(date));
+  return GROUPS.reduce((all, [id, name, ids]) => { const l = all.filter((t) => ids.includes(t.id)); if (id === 'recap') stressUp(l); if (id === 'health') l.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)); return l.length < 2 ? all : all.flatMap((t) => (t === all.find((x) => l.includes(x)) ? [{ id, name, list: l }] : l.includes(t) ? [] : [t])); }, trackersOn(date));
 }
-const box = (t) => (t.list ? (t.id === 'recap' ? recapBox : mediaBox)(t.list) : `<div class="card">${section(t)}</div>`);
+const box = (t) => (t.list ? (t.id === 'media' ? mediaBox : recapBox)(t.list, t.name) : `<div class="card">${section(t)}</div>`);
 const section = (t) => `<section id="s-${t.id}">${secInner(t)}</section>`;
 function redraw(id) {
   const el = $('#s-' + id), t = el && draft && trackersOn(draft.date).find((x) => x.id === id); if (!t) return;
@@ -486,6 +490,24 @@ const daysTxt = (n) => (n === 1 ? '1 Tag' : `${n} Tage`);
 const fmtAny = (k) => `${+k.slice(8)}. ${C.MONTHS[C.monthOf(k) - 1]}`;
 const symptoms = (l) => { const t = C.tally(l.flatMap((e) => e.cycle.sym)); return t.length ? `<div class="ch"><h3>Häufigste Beschwerden</h3>${hbars(t.slice(0, 8).map((x) => ({ name: x.text, count: x.count, txt: daysTxt(x.count) })), t[0].count)}</div>` : ''; };
 const nextBox = (c) => { if (!c.next) return ''; const g = C.gap(C.today(), c.next); return num('Nächste Periode', fmtAny(c.next), g > 1 ? `in ${g} Tagen` : g === 1 ? 'morgen' : g === 0 ? 'heute' : `seit ${-g === 1 ? '1 Tag' : -g + ' Tagen'} erwartet`); };
+/** Krank, Kopfschmerzen und Periode auf einen Blick; ausgeblendete Tracker fehlen. */
+const healthOn = () => HEALTH.filter(([id]) => !isOff(id));
+const healthNums = (s) => `<div class="nums hn">${healthOn().map(([id, n, k]) => num(`<i style="background:${C.PASTEL[id]}"></i>${n}`, s[k].days === null ? null : daysTxt(s[k].days), on(s[k].n))).join('')}</div>`;
+const healthMonth = (s, ks) => card('Gesundheit', `${healthNums(s)}<div class="pix hp">${['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map((d) => `<span>${d}</span>`).join('')}${'<span></span>'.repeat((C.weekday(ks[0]) + 6) % 7)}${ks.map((k, i) => {
+  const e = entries.get(k), l = e ? healthOn().filter(([id]) => e[id].has) : [], w = 100 / l.length, bg = l.map(([id], j) => `${C.PASTEL[id]} ${w * j}% ${w * (j + 1)}%`).join(',');
+  return `<button data-go="tag-${k}" ${k > C.latest() ? 'disabled' : ''} class="${k === C.today() ? 'now' : ''}" style="${l.length ? `background:linear-gradient(90deg,${bg});color:#36203f` : ''}" aria-label="${C.fmtDay(k)}${l.length ? ': ' + l.map((h) => h[1]).join(', ') : ''}">${i + 1}</button>`;
+}).join('')}</div>`);
+const healthYear = (s, ms, ini) => card('Gesundheit', `${healthNums(s)}<div class="ch"><h3>Tage je Monat</h3><div class="hy"><span></span>${ini.map((i) => `<span>${i}</span>`).join('')}${healthOn().map(([id, n, k]) => `<i style="background:${C.PASTEL[id]}" role="img" aria-label="${n}"></i>${ms.map((o) => { const v = o.s[k].days; return `<b${v ? ` style="background:${C.PASTEL[id]};color:#36203f"` : ''} aria-label="${o.n}, ${n}: ${v === null ? 'nicht erfasst' : daysTxt(v)}">${v ?? ''}</b>`; }).join('')}`).join('')}</div></div>`);
+/** Das Herz „Krank“ setzt auch Krank auf Ja; ohne weitere Angaben geht es beim Abwählen wieder weg. */
+function sickMood(was) {
+  const x = draft.sick, now = draft.mood === 'krank'; if (isOff('sick') || now === (was === 'krank')) return;
+  if (now) x.has = true; else if (x.has && !x.types.length && !x.other.trim() && !x.note.trim()) x.has = null; else return;
+  redraw('sick'); if (now) toast('Auch bei Gesundheit eingetragen');
+}
+const sickCard = ({ sick: o }, yr) => {
+  const notes = o.list.filter((e) => e.sick.note);
+  return card('Krank', `<div class="nums">${num('Tage krank', o.days, on(o.n))}</div>${o.types.length ? `<div class="ch"><h3>Das hattest du</h3>${hbars(o.types.slice(0, 8).map((t) => ({ name: t.text, count: t.count, txt: daysTxt(t.count) })), o.types[0].count)}</div>` : ''}${!yr && notes.length ? `<div class="ch"><h3>Notizen</h3>${more(notes.map((e) => `<li>${dlink(e.date)}<span class="t">${esc(e.sick.note)}</span></li>`), 5, 'Weitere Notizen')}</div>` : ''}`);
+};
 function cycleMonth(m, ks, list) {
   const c = myCycle(), now = C.today(), day = C.cycleDay(c, now), mine = list.filter(C.filled.cycle);
   if (!c.periods.length && !mine.length) return card('Zyklus', `${none()}<a class="link" href="#mehr">Letzte Periode eintragen${icon('right')}</a>`);
@@ -540,7 +562,11 @@ const weekly = (s, yr, empty = (t) => (yr ? '' : card(t, none()))) => ({
 });
 /** Karten der Übersicht in der eigenen Reihenfolge, ausgeblendete fehlen. */
 const tint = (id, html) => (html && C.PASTEL[id] ? `<div style="display:contents;--pc:${C.PASTEL[id]}">${html}</div>` : html || '');
-const stack = (cards) => shown(TRACKERS).map((t) => tint(t.id, cards[t.id])).join('') + tint('tops', cards.tops) + shown(WEEKLY).map((t) => tint(t.id, cards[t.id])).join('');
+const stack = (cards) => {
+  const all = shown(TRACKERS), h = all.filter((t) => HIDS.includes(t.id)).sort((a, b) => HIDS.indexOf(a.id) - HIDS.indexOf(b.id)), first = all.find((t) => h.includes(t));
+  return all.flatMap((t) => (!h.includes(t) ? [t] : t === first ? [...(h.length > 1 ? [{ id: 'health' }] : []), ...h] : [])).map((t) => tint(t.id, cards[t.id])).join('') + lower(cards);
+};
+const lower = (cards) => tint('tops', cards.tops) + shown(WEEKLY).map((t) => tint(t.id, cards[t.id])).join('');
 
 function month(m) {
   const list = monthEntries(m), s = C.stats(list), ks = C.DAYS.filter((k) => C.monthOf(k) === m), cmp = compare && m > 1;
@@ -553,6 +579,7 @@ function month(m) {
     rating: card('Tagesbewertung', N.rating + (s.rating.n ? daily('Bewertung je Tag', ks, ax, (e) => e.rating, String, 'var(--pc)') : '')),
     sleep: card('Mein Schlaf', N.sleep + (s.sleep.durN ? daily('Dauer je Tag', ks, ax, (e) => C.minutes(e.sleep), C.dur, 'var(--pc)') : '')),
     poop: card('Kacki', N.poop),
+    health: healthMonth(s, ks), sick: sickCard(s),
     head: card('Kopfschmerzen', N.head),
     cycle: cycleMonth(m, ks, list),
     water: card('Trinken', N.water + (s.water.n ? daily('Menge je Tag', ks, ax, (e) => e.water, C.liter, 'var(--pc)') : '')),
@@ -574,6 +601,7 @@ function year() {
     mood: `<div class="card"><section><h2>365 Tage Stimmung</h2><div class="y365"><span></span>${ini.map((i) => `<span>${i}</span>`).join('')}${Array.from({ length: 31 }, (_, d) => `<span>${d + 1}</span>` + Array.from({ length: 12 }, (_, m) => (d < C.daysIn(m + 1) ? cell(C.key(m + 1, d + 1), '') : '<span></span>')).join('')).join('')}</div>${legend(s.mood.top)}<p class="msg">${on(s.mood.n)}</p></section></div>` + card('Häufigste Stimmungen', s.mood.n ? hbars(s.mood.top, s.mood.top[0].count) + columns('Stimmung im Jahresverlauf', ms.map((o, i) => ({ ax: ini[i], lab: '', tip: `${o.n}: ${o.s.mood.top.map((m) => `${m.name} ${m.count}`).join(', ') || 'nicht erfasst'}`, parts: C.MOODS.map((m) => ({ v: o.s.mood.top.find((x) => x.id === m.id)?.count || 0, color: m.color })).filter((p) => p.v) }))) + `<p class="msg">${on(s.mood.n)}</p>` : none()),
     rating: card('Tagesbewertung', N.rating + (s.rating.n ? columns('Ø Bewertung je Monat', ms.map((o, i) => ({ ax: ini[i], lab: o.s.rating.avg === null ? '' : C.de(o.s.rating.avg), tip: `${o.n}: ${o.s.rating.avg === null ? 'nicht erfasst' : `${C.de(o.s.rating.avg)} (${on(o.s.rating.n)})`}`, parts: o.s.rating.avg === null ? [] : [{ v: o.s.rating.avg, color: 'var(--pc)' }] }))) : '')),
     sleep: card('Mein Schlaf', N.sleep + (s.sleep.durN ? columns('Ø Dauer je Monat in Stunden', ms.map((o, i) => ({ ax: ini[i], lab: o.s.sleep.dur ? C.de(o.s.sleep.dur / 60) : '', tip: `${o.n}: ${o.s.sleep.dur ? `${C.dur(o.s.sleep.dur)} (${on(o.s.sleep.durN)})` : 'nicht erfasst'}`, parts: o.s.sleep.dur ? [{ v: o.s.sleep.dur, color: 'var(--pc)' }] : [] }))) : '')),
+    health: healthYear(s, ms, ini), sick: sickCard(s, true),
     head: card('Kopfschmerzen', N.head + (s.head.n ? columns('Kopfschmerztage je Monat', ms.map((o, i) => ({ ax: ini[i], lab: o.s.head.days ?? '', tip: `${o.n}: ${o.s.head.days === null ? 'nicht erfasst' : `${o.s.head.days} ${on(o.s.head.n)}`}`, parts: o.s.head.days ? [{ v: o.s.head.days, color: 'var(--pc)' }] : [] }))) : '')),
     poop: card('Kacki', N.poop),
     cycle: cycleYear(),
@@ -740,7 +768,9 @@ document.addEventListener('click', async (ev) => {
   if (draft) {
     if (d.step) { if (!held) step(d.step, +d.d); held = false; return; }
     if (d.star) { put(starField[d.star], !draft[starField[d.star]]); b.setAttribute('aria-pressed', draft[starField[d.star]]); return; }
-    if (d.mood) { put('mood', draft.mood === d.mood ? null : d.mood); return redraw('mood'); }
+    if (d.mood) { const was = draft.mood; put('mood', was === d.mood ? null : d.mood); sickMood(was); return redraw('mood'); }
+    if (d.sick) { const v = d.sick === '1'; put('sick.has', draft.sick.has === v ? null : v); return redraw('sick'); }
+    if (d.ill) { const t = draft.sick.types; put('sick.types', t.includes(d.ill) ? t.filter((x) => x !== d.ill) : [...t, d.ill]); return redraw('sick'); }
     if (d.has) { const v = d.has === '1'; put('head.has', draft.head.has === v ? null : v); return redraw('head'); }
     if (d.q) { put('sleep.q10', draft.sleep.q10 === +d.q ? null : +d.q); return redraw('sleep'); }
     if (d.goon || d.proj || d.newproj || d.padd || d.ptick || d.pdrop || d.pend || d.pdel) return projClick(d);
@@ -891,6 +921,7 @@ function theme() { const t = settings.theme; if (t === 'light' || t === 'dark') 
 /** Nur beim allerersten Öffnen ohne irgendwelche Daten; wer die App schon benutzt, behält alles wie es ist. */
 /** Hinweis „Neu in der App“: jede Neuerung erscheint je Gerät einmal. Neues oben mit höherer Nummer eintragen. */
 const NEWS = [
+  [3, 'sick', 'Gesundheit', 'Trag ein, wenn du krank warst und was du hattest. Kopfschmerzen und Zyklus stehen jetzt auch hier. Bei der Stimmung gibt es dazu ein neues Herz „Krank“.', 'health'],
   [2, 'todo', 'To-do', 'Aufgaben aufschreiben und abhaken. Was offen bleibt, wandert auf den nächsten Tag mit.'],
   [1, 'sport', 'Bewegung', 'Was du gemacht hast und wie lange'],
   [1, 'friends', 'Freunde', 'Mit wem du unterwegs warst und was ihr gemacht habt'],
@@ -901,7 +932,7 @@ const NEWEST = NEWS[0][0];
 async function news(all = true) {
   const l = NEWS.filter((x) => all || x[0] > (settings.news || 0)), r = ask('Neu in der App', '', 'Ansehen', 'Später');
   const foot = l.some((x) => isOff(x[1])) ? 'Manche Tracker sind noch ausgeschaltet. Schalte dir ein, was du magst.' : l.length === 1 ? 'Der Tracker ist schon eingeschaltet. Wenn du ihn nicht brauchst, kannst du ihn ausschalten.' : 'Was du nicht brauchst, kannst du ausschalten.';
-  $('#dlg p').outerHTML = `<ul class="news">${l.map(([, id, t, x]) => `<li><span class="ic">${icon(id)}</span><span><b>${esc(t)}</b>${esc(x)}</span></li>`).join('')}</ul><p>${foot}</p>`;
+  $('#dlg p').outerHTML = `<ul class="news">${l.map(([, id, t, x, ic = id]) => `<li><span class="ic">${icon(ic)}</span><span><b>${esc(t)}</b>${esc(x)}</span></li>`).join('')}</ul><p>${foot}</p>`;
   if (settings.news !== NEWEST || !settings.badge) { settings.news = settings.badge = NEWEST; saveSettings(); }
   if (await r) location.hash = '#liste';
 }

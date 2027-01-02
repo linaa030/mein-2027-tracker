@@ -39,15 +39,17 @@ export const MOODS = [
   { id: 'aengstlich', name: 'Ängstlich', color: '#D0A5F4' },
   { id: 'gestresst', name: 'Gestresst', color: '#F4A6A4' },
   { id: 'traurig', name: 'Traurig', color: '#A4B6F4' },
+  { id: 'krank', name: 'Krank', color: '#A4F4DC' },
 ];
 /** Farbe der Balken und Linien je Tracker, aus den Stimmungsfarben */
-export const PASTEL = { rating: '#F4D2A5', sleep: '#A4B6F4', meal: '#F4D2A5', head: '#F4A6A4', cycle: '#F4A4E9', water: '#A5DDF4', nap: '#D0A5F4', weather: '#A4B6F4', sport: '#D8F5A5', craft: '#F4A4E9', yt: '#F4A6A4', tw: '#D0A5F4', friends: '#F4A4E9', spend: '#F5EFA5', stress: '#F4A6A4', tops: '#A4B6F4', favday: '#F4D2A5' };
+export const PASTEL = { rating: '#F4D2A5', sleep: '#A4B6F4', meal: '#F4D2A5', head: '#F4A6A4', sick: '#A4F4DC', cycle: '#F4A4E9', water: '#A5DDF4', nap: '#D0A5F4', weather: '#A4B6F4', sport: '#D8F5A5', craft: '#F4A4E9', yt: '#F4A6A4', tw: '#D0A5F4', friends: '#F4A4E9', spend: '#F5EFA5', stress: '#F4A6A4', tops: '#A4B6F4', favday: '#F4D2A5' };
 export const moodById = Object.fromEntries(MOODS.map((m) => [m.id, m]));
 export const MEALS = ['Selbst gekocht', 'Bestellt', 'Auswärts gegessen'];
 /** So heißen sie in der Statistik */
 const MEAL_STAT = ['Zu Hause', 'Bestellt', 'Essen gegangen'];
 export const FLOWS = ['Schmier', 'Leicht', 'Mittel', 'Stark'];
 export const SYMPTOMS = ['Krämpfe', 'Rückenschmerzen', 'Blähungen', 'Brustspannen', 'Heißhunger', 'Pickel', 'Gereizt', 'Erschöpft'];
+export const ILLS = ['Erkältung', 'Magen-Darm', 'Bauchschmerzen', 'Übelkeit', 'Fieber', 'Halsschmerzen', 'Husten', 'Grippe'];
 export const PAINS = ['Migräne', 'Druck', 'Stechen', 'Spannung'];
 
 /* ---------- Einträge ---------- */
@@ -104,6 +106,7 @@ export function normalize(e, date) {
     nap: { none: n.none === true, list: (Array.isArray(n.list) ? n.list : [n]).map((x) => ({ h: int(x?.h, 0, 5), m: int(x?.m, 0, 59) })).filter((x, i) => Array.isArray(n.list) || x.h !== null || x.m !== null) },
     family: (old ? [str(e?.oski), str(e?.jan)] : [e.family, str(e?.familyBest)]).filter(Boolean).join('\n'),
     familyStar: e?.familyStar === true || (old && (e?.oskiStar === true || e?.janStar === true)),
+    sick: { has: typeof e?.sick?.has === 'boolean' ? e.sick.has : null, types: Array.isArray(e?.sick?.types) ? ILLS.filter((t) => e.sick.types.includes(t)) : [], other: str(e?.sick?.other), note: str(e?.sick?.note) },
     cycle: { has: typeof cy.has === 'boolean' ? cy.has : null, flow: int(cy.flow, 0, 3), sym: Array.isArray(cy.sym) ? SYMPTOMS.filter((t) => cy.sym.includes(t)) : [], note: str(cy.note) },
     yt: watched(e?.yt, (x) => ({ n: int(x?.n, 0, 99) })),
     tw: watched(e?.tw, (x) => ({ h: int(x?.h, 0, 24), m: int(x?.m, 0, 59) })),
@@ -140,6 +143,7 @@ export function tidy(d) {
   for (const g of ['song', 'quote', 'video', 'stream']) for (const f in e[g]) e[g][f] = e[g][f].trim();
   e.head.note = e.head.note.trim(); e.weather.desc = e.weather.desc.trim();
   if (e.head.has !== true) Object.assign(e.head, { level: null, h: null, m: null, types: [], note: '' });
+  e.sick.other = e.sick.other.trim(); e.sick.note = e.sick.note.trim(); if (e.sick.has !== true) Object.assign(e.sick, { types: [], other: '', note: '' });
   e.cycle.note = e.cycle.note.trim(); if (e.cycle.has !== true) e.cycle.flow = null;
   for (const g of ['yt', 'tw', 'series', 'film', 'audio', 'sport', 'craft', 'friends', 'spend']) {
     for (const x of e[g].list) { x.who = x.who.trim().replace(/\s+/g, ' '); if (x.with) x.with = people(x.with).join(', '); }
@@ -155,7 +159,7 @@ export function tidy(d) {
 export const filled = {
   mood: (e) => e.mood !== null, rating: (e) => e.rating !== null, stress: (e) => e.stress !== null, friends: (e) => e.friends.has !== null, spend: (e) => e.spend.has !== null, poop: (e) => e.poop !== null,
   sleep: (e) => e.sleep.h !== null || e.sleep.m !== null || e.sleep.q10 !== null, water: (e) => e.water !== null,
-  head: (e) => e.head.has !== null, selfcare: (e) => !!e.selfcare, meal: (e) => e.meal.list.some((x) => x.who || x.how || x.recipe),
+  head: (e) => e.head.has !== null, sick: (e) => e.sick.has !== null, selfcare: (e) => !!e.selfcare, meal: (e) => e.meal.list.some((x) => x.who || x.how || x.recipe),
   weather: (e) => e.weather.temp !== null || !!e.weather.desc,
   nap: (e) => e.nap.none || e.nap.list.some((x) => x.h !== null || x.m !== null), family: (e) => !!e.family, yt: (e) => e.yt.has !== null, cycle: (e) => e.cycle.has !== null || e.cycle.sym.length > 0 || !!e.cycle.note, tw: (e) => e.tw.has !== null,
   series: (e) => e.series.has !== null, film: (e) => e.film.has !== null, audio: (e) => e.audio.has !== null, event: (e) => e.event.list.length > 0, todo: (e) => e.todo.list.some((x) => !x.from || x.done), sport: (e) => e.sport.has !== null, craft: (e) => e.craft.has !== null,
@@ -251,6 +255,8 @@ function friendStats(l) {
   const met = l.filter((e) => e.friends.has), day = (e, f) => [...new Map(e.friends.list.flatMap(f).map((n) => [n.toLocaleLowerCase('de'), n])).values()];
   return { n: l.length, days: l.length ? met.length : null, who: top(met.flatMap((e) => day(e, (x) => people(x.with)))).list, acts: top(met.flatMap((e) => day(e, (x) => [...x.acts, x.who].filter(Boolean)))).list, list: met.flatMap((e) => e.friends.list.map((x) => ({ date: e.date, what: [...x.acts, x.who].filter(Boolean).join(', '), with: x.with }))) };
 }
+/** Tage mit „Ja“ von den Tagen, an denen Ja oder Nein gewählt wurde */
+function yesDays(L, g, what = () => []) { const a = L.filter((e) => e[g].has !== null), y = a.filter((e) => e[g].has); return { n: a.length, days: a.length ? y.length : null, types: tally(y.flatMap(what)), list: y }; }
 /** Was Bestellen und Essengehen gekostet hat; Essen ohne Betrag zählt nicht als 0 €. */
 function mealCost(dish, daysOf) {
   const l = dish.filter((x) => x.cents !== null), sum = (a) => a.reduce((t, x) => t + x.cents, 0), at = new Map();
@@ -277,6 +283,7 @@ export function stats(list) {
     friends: friendStats(has('friends')), spend: { ...watchStats(SP, 'spend', (x) => x.cents, 'Ohne Angabe'), free: SP.some(filled.spend) ? SP.filter((e) => e.spend.has === false).length : null },
     poop: { n: poop.length, sum: poop.length ? poop.reduce((a, e) => a + e.poop, 0) : null },
     head: { n: head.length, days: head.length ? pain.length : null, level: avg(lev.map((e) => e.head.level)), levelN: lev.length, dur: avg(pd.map((e) => minutes(e.head))), durN: pd.length, types: tally(pain.flatMap((e) => e.head.types)) },
+    sick: yesDays(L, 'sick', (e) => [...e.sick.types, ...e.sick.other.split(/[\n,;]+/)]), period: yesDays(L, 'cycle'),
     care: { n: care.length, items: tally(care.flatMap((e) => e.selfcare.split(/[\n,;]+/))) },
     meal: {
       n: meal.length, howN: daysOf(dish.filter((x) => x.how)), how: MEALS.map((m, i) => ({ name: MEAL_STAT[i], count: dish.filter((x) => x.how === m).length })),
