@@ -11,7 +11,7 @@ Web-App fürs iPhone ohne Konto, ohne Werbung, ohne Server-Daten. Die Dateien m�
 - Einträge und Fotos liegen nur auf diesem iPhone. Wer das Symbol löscht, löscht die Daten. Regelmäßig unter *Einstellungen → Sicherung* sichern.
 - Adresse nicht wechseln, ohne vorher zu sichern: Die Daten hängen an der Adresse.
 - Erinnerung: *Einstellungen → Tägliche Erinnerung* legt einen täglichen Kalendertermin an.
-- Wetter: Open-Meteo.com (CC BY 4.0). Schriften Fredoka und Nunito (OFL), Icons Lucide (ISC).
+- Schriften Fredoka und Nunito (OFL), Icons Lucide (ISC).
 
 ## Für Änderungen
 Kein Build nötig. Nach jeder Änderung in `sw.js` die `VERSION` erhöhen, sonst bleibt die alte Fassung im Offline-Speicher.

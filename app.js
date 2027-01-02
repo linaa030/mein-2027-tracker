@@ -22,7 +22,7 @@ const trackersOn = (date) => (C.isSunday(date) ? [...TRACKERS, ...WEEKLY] : TRAC
 const isWeekly = (id) => WEEKLY.some((t) => t.id === id);
 
 const entries = new Map(), photos = new Map(), urls = new Map();
-let settings = { id: 'app' }, draft = null, dirty = false, compare = false, wx = { busy: false, msg: '', bad: false }, tempText = '', addDate = null, addKind = 'family', recipeOpen = false, shownDay = C.today(), tried = null, updated = false, swReg = null;
+let settings = { id: 'app' }, draft = null, dirty = false, compare = false, tempText = '', addDate = null, addKind = 'family', recipeOpen = false, shownDay = C.today(), updated = false, swReg = null;
 
 /* ---------- kleine Helfer ---------- */
 let toastT;
@@ -65,7 +65,7 @@ function busy(text) { const d = $('#dlg'); d.oncancel = (e) => e.preventDefault(
 function openDay(date) {
   if (draft?.date === date) return;
   flush();
-  draft = structuredClone(entries.get(date) || C.normalize({}, date)); dirty = false; recipeOpen = false; wx = { busy: false, msg: '', bad: false };
+  draft = structuredClone(entries.get(date) || C.normalize({}, date)); dirty = false; recipeOpen = false;
   tempText = draft.weather.temp === null ? '' : String(draft.weather.temp).replace('.', ',');
 }
 /** Schreibt den Tag. Leere Tage werden nicht angelegt. */
@@ -114,12 +114,10 @@ const SEC = {
   selfcare: (d) => `${area('selfcare', d.selfcare, 'Me Time')}${plainPics(d.date, 'selfcare')}${addPhoto(d.date, 'selfcare')}`,
   meal: (d) => `${area('meal', d.meal, 'Was hast du gegessen?')}<div class="opts" role="radiogroup" aria-label="Zubereitung" style="margin-top:10px">${C.MEALS.filter((m) => !d.mealHow || d.mealHow === m).map((m) => opt(`data-how="${m}"`, d.mealHow === m, m)).join('')}</div>${recipeOpen || d.recipe ? `<label class="f" for="t-recipe">Rezept</label>${area('recipe', d.recipe, 'Zutaten, Schritte oder Link')}` : ''}${plainPics(d.date, 'food')}<div class="adds">${recipeOpen || d.recipe ? '' : '<button class="link" data-act="recipe">Rezept hinzufügen</button>'}<button class="link" data-act="add" data-date="${d.date}" data-kind="food">Foto hinzufügen</button></div>`,
   weather: (d) => {
-    const w = d.weather, est = w.src === 'forecast' && ((w.temp !== null && !w.tempManual) || (w.desc && !w.descManual)), arc = w.src === 'archive' && !(w.tempManual && w.descManual);
+    const w = d.weather;
     return `<div class="temp"><label for="t-temp"><span class="grow" data-v="${esc(tempText || '–')}"><input id="t-temp" size="1" inputmode="decimal" autocomplete="off" placeholder="–" value="${esc(tempText)}" aria-label="Durchschnittstemperatur in Grad Celsius"></span><span>°C</span></label><button data-act="sign" aria-label="Vorzeichen wechseln">±</button></div>
     <label class="f" for="t-desc">Beschreibung</label><input class="txt" id="t-desc" autocomplete="off" aria-label="Wetterbeschreibung" value="${esc(w.desc)}">
-    <p class="msg" id="wsrc">${est ? '<span class="tag">Schätzung aus der Vorhersage</span>' : arc ? 'Wetterdaten: Open-Meteo' : ''}</p>
-    <p class="msg ${wx.bad ? 'bad' : ''}" id="wmsg">${esc(wx.msg)}</p>
-    <button class="link" data-act="weather" ${wx.busy ? 'disabled' : ''}>${icon(settings.wx ? 'refresh' : 'pin')}${wx.busy ? 'Wird abgerufen …' : settings.wx ? 'Wetter abrufen' : 'Wetter für meinen Standort'}</button>`;
+    <p class="msg" id="wmsg"></p>`;
   },
   nap: (d) => `${d.nap.none ? '' : duration('nap', d.nap, 5)}${opt('data-act="nonap"', d.nap.none, 'Kein Mittagsschlaf', 'checkbox')}`,
   family: (d) => `${area('family', d.family, 'Family Time')}${plainPics(d.date, 'family')}${addPhoto(d.date, 'family')}`,
@@ -226,7 +224,7 @@ function numbers(s, p, pn) {
     poop: `<div class="nums">${num('Gesamt', s.poop.sum, on(s.poop.n), p && pv(p.poop.sum, p.poop.n))}</div>`,
     head: `<div class="nums">${num('Kopfschmerztage', s.head.days, on(s.head.n), p && pv(p.head.days, p.head.n))}${num('Ø Stärke (1–10)', s.head.level === null ? null : C.de(s.head.level), on(s.head.levelN), p && pv(p.head.level === null ? null : C.de(p.head.level), p.head.levelN))}${num('Ø Dauer', s.head.dur === null ? null : C.dur(s.head.dur), on(s.head.durN), p && pv(p.head.dur === null ? null : C.dur(p.head.dur), p.head.durN))}</div>${s.head.types.length ? `<p class="msg">${s.head.types.map((t) => `${esc(t.text)} ${t.count}×`).join(', ')}</p>` : ''}`,
     meal: `<div class="nums">${s.meal.how.map((h, i) => num(h.name, s.meal.howN ? h.count + '×' : null, on(s.meal.howN), p && pv(p.meal.howN ? p.meal.how[i].count + '×' : null, p.meal.howN))).join('')}</div>`,
-    weather: `<div class="nums">${num('Ø Temperatur', deg(s.weather.avg), on(s.weather.n), p && pv(deg(p.weather.avg), p.weather.n))}${num('Kältester Tag', s.weather.min && deg(s.weather.min.weather.temp), s.weather.min ? C.fmtDay(s.weather.min.date) + ', ' + on(s.weather.n) : on(0))}${num('Wärmster Tag', s.weather.max && deg(s.weather.max.weather.temp), s.weather.max ? C.fmtDay(s.weather.max.date) + ', ' + on(s.weather.n) : on(0))}</div>${s.weather.est ? `<p class="msg"><span class="tag">davon ${s.weather.est} geschätzt</span></p>` : ''}${s.weather.desc.length ? `<p class="msg">${s.weather.desc.slice(0, 8).map((d) => `${esc(d.text)} ${d.count}×`).join(', ')} (${on(s.weather.descN)})</p>` : ''}`,
+    weather: `<div class="nums">${num('Ø Temperatur', deg(s.weather.avg), on(s.weather.n), p && pv(deg(p.weather.avg), p.weather.n))}${num('Kältester Tag', s.weather.min && deg(s.weather.min.weather.temp), s.weather.min ? C.fmtDay(s.weather.min.date) + ', ' + on(s.weather.n) : on(0))}${num('Wärmster Tag', s.weather.max && deg(s.weather.max.weather.temp), s.weather.max ? C.fmtDay(s.weather.max.date) + ', ' + on(s.weather.n) : on(0))}</div>${s.weather.desc.length ? `<p class="msg">${s.weather.desc.slice(0, 8).map((d) => `${esc(d.text)} ${d.count}×`).join(', ')} (${on(s.weather.descN)})</p>` : ''}`,
     nap: `<div class="nums">${num('Ø an Schlaftagen', s.nap.avg === null ? null : C.dur(s.nap.avg), on(s.nap.slept), p && pv(p.nap.avg === null ? null : C.dur(p.nap.avg), p.nap.slept))}${num('Tage ohne Schlaf', s.nap.none, on(s.nap.n), p && pv(p.nap.none, p.nap.n))}</div>`,
   };
 }
@@ -263,7 +261,7 @@ function month(m) {
   const list = monthEntries(m), s = C.stats(list), ks = C.DAYS.filter((k) => C.monthOf(k) === m), cmp = compare && m > 1;
   const N = numbers(s, cmp && C.stats(monthEntries(m - 1)), C.MONTHS[m - 2]), ax = (i) => ([1, 8, 15, 22, 29].includes(i + 1) ? i + 1 + '.' : '');
   const pics = photoList((p) => isFamily(p) && C.monthOf(p.date) === m);
-  const temps = ks.map((k, x) => ({ k, x, w: entries.get(k)?.weather })).filter((o) => o.w && o.w.temp !== null).map((o) => ({ x: o.x, v: o.w.temp, tip: `${C.fmtDay(o.k)}: ${deg(o.w.temp)}${o.w.src === 'forecast' && !o.w.tempManual ? ' (Schätzung)' : ''}` }));
+  const temps = ks.map((k, x) => ({ k, x, w: entries.get(k)?.weather })).filter((o) => o.w && o.w.temp !== null).map((o) => ({ x: o.x, v: o.w.temp, tip: `${C.fmtDay(o.k)}: ${deg(o.w.temp)}` }));
   return `<header class="bar">${nav(m > 1 && 'monat-' + (m - 1), 'left', 'Vorheriger Monat')}<div><h1>${C.MONTHS[m - 1]}</h1><span class="soft">${s.n ? (s.n === 1 ? '1 erfasster Tag' : s.n + ' erfasste Tage') : '2027'}</span></div>${nav(m < 12 && 'monat-' + (m + 1), 'right', 'Nächster Monat')}</header>
   <div class="card"><section><h2>Stimmung</h2><div class="pix">${['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map((d) => `<span>${d}</span>`).join('')}${'<span></span>'.repeat((C.weekday(ks[0]) + 6) % 7)}${ks.map((k, i) => cell(k, i + 1)).join('')}</div>${legend(s.mood.top)}<p class="msg">${on(s.mood.n)}</p></section></div>
   ${m > 1 ? `<div class="card" style="padding-block:8px"><button class="tog" role="switch" aria-checked="${compare}" data-act="compare">Mit ${C.MONTHS[m - 2]} vergleichen<i></i></button></div>` : ''}
@@ -305,7 +303,6 @@ function more_() {
   return `<header class="bar">${nav('start', 'left', 'Zur Startseite')}<h1>Einstellungen</h1><i></i></header><div class="card">
   <section><h2>Tägliche Erinnerung</h2><p class="soft" style="margin-bottom:12px">Trägt bis 31. Dezember jeden Tag einen Termin mit Hinweis in deinen Kalender ein.</p><div class="row"><input type="time" id="remind" value="${esc(settings.remind || '20:30')}" aria-label="Uhrzeit"><button class="go" data-act="ics">In den Kalender</button></div><p class="msg">Zum Ändern den alten Termin im Kalender löschen und neu eintragen.</p></section>
   <section><h2>Sicherung</h2><p class="soft" style="margin-bottom:12px">Alle Daten und Fotos in einer Datei. ${settings.backup ? `Zuletzt am ${new Date(settings.backup).toLocaleDateString('de-DE')}.` : 'Noch keine Sicherung erstellt.'}</p><div class="row"><button class="go" data-act="backup">Sichern</button><button class="go alt" data-act="restore">Wiederherstellen</button></div><p class="msg">Wird die App vom Home-Bildschirm gelöscht, sind auch die Daten weg. Sichere regelmäßig.</p></section>
-  <section><h2>Wetter</h2><p class="soft">${settings.wx ? 'Wird beim Check-in automatisch für deinen Standort abgerufen.' : 'Automatischer Abruf ist aus.'}</p><button class="tog" role="switch" aria-checked="${!!settings.wx}" data-act="wxauto">Automatisch abrufen<i></i></button><p class="msg">Dafür wird dein ungefährer Standort (auf etwa 1 km gerundet) an Open-Meteo gesendet. Sonst verlässt nichts dein Gerät.</p></section>
   <section><h2>Darstellung</h2><div class="seg" role="radiogroup" aria-label="Darstellung">${[['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([v, l]) => `<button role="radio" aria-checked="${th === v}" data-theme-set="${v}">${l}</button>`).join('')}</div></section>
   <section><h2>Version</h2><p class="soft" id="ver">–</p></section></div>`;
 }
@@ -328,7 +325,6 @@ function route() {
   $('#nav').innerHTML = PAGES.map(([id, ic, l]) => `<a href="#${id === 'tag' ? 'tag-' + t : id === 'monat' ? 'monat-' + C.monthOf(t) : id}" ${cur === id ? 'aria-current="page"' : ''}>${icon(ic)}${l}</a>`).join('');
   if ($('#ver') && self.caches) caches.keys().then((k) => { const v = k.map((n) => +n.match(/^tracker-2027-v(\d+)$/)?.[1]).filter(Boolean); if (v.length && $('#ver')) $('#ver').textContent = Math.max(...v); }).catch(() => {});
   if (last !== h) { scrollTo(0, 0); $('#view').focus({ preventScroll: true }); } last = h;
-  if (draft && settings.wx && $('#s-weather')) autoWeather();
 }
 addEventListener('hashchange', route);
 const go = (h) => { location.hash = h; };
@@ -405,10 +401,8 @@ document.addEventListener('click', async (ev) => {
     recipe: () => { recipeOpen = true; redraw('meal'); $('#t-recipe').focus(); },
     nonap: () => { put('nap.none', !draft.nap.none); redraw('nap'); },
     sign: () => { const t = tempText.trim(), n = /^[-−–]/.test(t) ? t.slice(1) : '-' + t; $('#t-temp').value = n; setTemp(n); $('#t-temp').focus(); },
-    weather: () => { settings.wx = true; saveSettings(); getWeather(true); },
     add: () => { addDate = d.date; addKind = d.kind || 'family'; $('#pick').click(); },
     compare: () => { compare = !compare; const y = scrollY; route(); scrollTo(0, y); },
-    wxauto: () => { settings.wx = !settings.wx; saveSettings(); route(); },
     restore: () => $('#restore').click(), backup, pdf, ics,
   }[d.act];
   act?.();
@@ -416,53 +410,6 @@ document.addEventListener('click', async (ev) => {
 document.addEventListener('pointermove', (ev) => { const b = ev.pointerType === 'mouse' && ev.target.closest?.('[data-tip]'); if (b) $('.read', b.closest('.ch')).textContent = b.dataset.tip; lineTip(ev); });
 document.addEventListener('pointerdown', lineTip);
 function lineTip(ev) { const s = ev.target.closest?.('[data-line]'); if (!s) return; const r = s.getBoundingClientRect(), x = ((ev.clientX - r.left) / r.width) * 660, p = JSON.parse(s.dataset.line); $('.read', s.closest('.ch')).textContent = p.reduce((a, c) => (Math.abs(c[0] - x) < Math.abs(a[0] - x) ? c : a))[1]; }
-
-/* ---------- Wetter (Open-Meteo) ---------- */
-async function fetchDay(date, lat, lon) {
-  const q = `latitude=${lat}&longitude=${lon}&start_date=${date}&end_date=${date}&daily=temperature_2m_mean,weather_code&timezone=auto`;
-  const one = async (host, src) => {
-    const c = new AbortController(), t = setTimeout(() => c.abort(), 12000);
-    try { const r = await fetch(`https://${host}?${q}`, { signal: c.signal }); if (!r.ok) throw new Error('HTTP ' + r.status); const w = C.readWeather(await r.json(), date); return w && { ...w, src }; } finally { clearTimeout(t); }
-  };
-  const age = C.ageInDays(date);
-  if (age > 5) { try { const w = await one('archive-api.open-meteo.com/v1/archive', 'archive'); if (w && w.temp !== null) return w; } catch (e) { if (age > 90) throw e; } }
-  return age > 90 ? null : one('api.open-meteo.com/v1/forecast', 'forecast');
-}
-const locate = () => new Promise((ok, no) => { if (!navigator.geolocation) return no({ code: 2 }); navigator.geolocation.getCurrentPosition((p) => ok({ lat: +p.coords.latitude.toFixed(2), lon: +p.coords.longitude.toFixed(2) }), no, { timeout: 15000, maximumAge: 36e5 }); });
-function applyWeather(w, r, loc, fillEmpty) {
-  let ch = false;
-  if (r.temp !== null && (!w.tempManual || (fillEmpty && w.temp === null))) { w.temp = r.temp; w.tempManual = false; ch = true; }
-  if (r.desc && (!w.descManual || (fillEmpty && !w.desc))) { w.desc = r.desc; w.descManual = false; ch = true; }
-  if (ch) Object.assign(w, { src: r.src, lat: loc.lat, lon: loc.lon });
-  return ch;
-}
-async function getWeather(byTap) {
-  const d = draft; if (!d || wx.busy) return;
-  const say = (msg, bad) => { if (draft === d) { wx = { busy: false, msg, bad }; redraw('weather'); } };
-  wx = { busy: true, msg: '', bad: false }; if (byTap) redraw('weather');
-  let loc; try { loc = d.weather.lat !== null ? { lat: d.weather.lat, lon: d.weather.lon } : await locate(); } catch (e) { return say(PREVIEW ? 'In der Vorschau gibt es keinen Standort.' : e.code === 1 ? 'Standort ist nicht erlaubt. Du kannst das Wetter selbst eintragen.' : 'Standort nicht gefunden. Du kannst das Wetter selbst eintragen.', byTap); }
-  let r; try { r = await fetchDay(d.date, loc.lat, loc.lon); } catch { return say(navigator.onLine ? 'Der Wetterdienst antwortet gerade nicht.' : 'Offline. Das Wetter kannst du später abrufen.', byTap); }
-  if (draft !== d) return;
-  if (!r) return say('Für diesen Tag gibt es keine Wetterdaten.', false);
-  if (applyWeather(d.weather, r, loc, byTap)) { dirty = true; if (!d.weather.tempManual && document.activeElement?.id !== 't-temp') tempText = d.weather.temp === null ? '' : String(d.weather.temp).replace('.', ','); }
-  const a = document.activeElement?.id, typing = (a === 't-temp' || a === 't-desc') && !byTap;
-  if (typing) wx = { busy: false, msg: '', bad: false }; else say(byTap && d.weather.tempManual && d.weather.descManual ? 'Deine eigenen Werte bleiben stehen.' : '', false);
-}
-/** Automatisch nur, wenn etwas fehlt oder die heutige Vorhersage aufgefrischt werden kann. */
-function autoWeather() {
-  const w = draft.weather, openT = !w.tempManual && w.temp === null, openD = !w.descManual && !w.desc;
-  if (tried !== draft && (openT || openD || (draft.date === C.today() && w.src === 'forecast' && !(w.tempManual && w.descManual)))) { tried = draft; getWeather(false); }
-}
-/** Ersetzt ältere Schätzungen durch Archivdaten; eigene Werte bleiben unberührt. */
-async function settleEstimates() {
-  if (!settings.wx || !navigator.onLine) return;
-  for (const { date, weather } of [...entries.values()].filter((e) => e.weather.src === 'forecast' && e.weather.lat !== null && !(e.weather.tempManual && e.weather.descManual) && C.ageInDays(e.date) > 6).slice(0, 20)) {
-    try {
-      const r = await fetchDay(date, weather.lat, weather.lon), e = entries.get(date);
-      if (r?.src === 'archive' && e && draft?.date !== date && applyWeather(e.weather, r, weather, false)) await S.putEntry(e);
-    } catch { return; }
-  }
-}
 
 /* ---------- Fotos ---------- */
 async function shrink(img, max, q) {
@@ -555,5 +502,4 @@ async function load() { const a = await S.loadAll(); entries.clear(); photos.cle
   try { await load(); } catch { await ask('Speicher nicht verfügbar', 'Die App kann auf diesem Gerät gerade nichts speichern. Im privaten Modus funktioniert sie nicht.', 'OK', null); }
   theme(); route();
   if (!PREVIEW) { navigator.storage?.persist?.(); const sw = navigator.serviceWorker; if (sw?.controller) sw.addEventListener('controllerchange', () => { updated = true; if (!draft) location.reload(); }); sw?.register('sw.js', { updateViaCache: 'none' }).then((r) => { swReg = r; }).catch(() => {}); } // neue Fassung sofort zeigen, aber nie beim Eintragen
-  settleEstimates();
 })();

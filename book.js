@@ -89,7 +89,6 @@ export async function makeBook({ entries, photos, full, onStep }) {
   await sub('Wetter'); const dg = (v) => C.de(v) + ' °C';
   await nums([[s.weather.avg === null ? null : dg(s.weather.avg), 'Ø Temperatur', base(s.weather.n)], [s.weather.min && dg(s.weather.min.weather.temp), 'Kältester Tag', s.weather.min ? `${C.fmtShort(s.weather.min.date)}, ${base(s.weather.n)}` : ''], [s.weather.max && dg(s.weather.max.weather.temp), 'Wärmster Tag', s.weather.max ? `${C.fmtShort(s.weather.max.date)}, ${base(s.weather.n)}` : '']]);
   if (s.weather.desc.length) await para(s.weather.desc.slice(0, 6).map((d) => `${d.text} ${d.count}×`).join(', ') + ` (${base(s.weather.descN)})`, SOFT, 600, 28);
-  if (s.weather.est) await para(`${s.weather.est} Temperaturen sind Schätzungen aus der Vorhersage.`, SOFT, 600, 28);
   await sub('Oskar Nap'); await nums([[s.nap.avg === null ? null : C.dur(s.nap.avg), 'Ø an Schlaftagen', base(s.nap.slept)], [s.nap.none, 'Tage ohne Schlaf', base(s.nap.n)]]);
   await sub('Kacki'); await nums([[s.poop.sum, 'gesamt', base(s.poop.n)]]);
   if (s.care.items.length) { await page('Me Time'); for (const i of s.care.items.slice(0, 60)) await para(i.count > 1 ? `${i.text}  ${i.count}×` : i.text); y += 10; await para(base(s.care.n), SOFT, 600, 26); }

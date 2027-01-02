@@ -1,4 +1,4 @@
-// Reiner Rechenkern ohne Oberfläche: Datum, Einträge, Statistik, Wettertexte.
+// Reiner Rechenkern ohne Oberfläche: Datum, Einträge, Statistik.
 export const YEAR = 2027;
 export const MONTHS = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
 export const WEEKDAYS = ['Sonntag','Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag'];
@@ -29,7 +29,6 @@ export const top = (names) => {
 export const monthOf = (k) => +k.slice(5, 7);
 export const fmtDay = (k) => `${+k.slice(8)}. ${MONTHS[monthOf(k) - 1]}`;
 export const fmtShort = (k) => `${+k.slice(8)}.${monthOf(k)}.`;
-export const ageInDays = (k) => Math.round((Date.parse(localKey() + 'T00:00:00Z') - Date.parse(k + 'T00:00:00Z')) / 864e5);
 
 export const MOODS = [
   { id: 'gluecklich', name: 'Glücklich', color: '#F5EFA5' },
@@ -73,8 +72,6 @@ export function normalize(e, date) {
     weather: {
       temp: num(w.temp, -90, 70), desc: str(w.desc),
       tempManual: w.tempManual === true, descManual: w.descManual === true,
-      src: ['forecast', 'archive'].includes(w.src) ? w.src : null,
-      lat: num(w.lat, -90, 90), lon: num(w.lon, -180, 180),
     },
     nap: { none: n.none === true, h: int(n.h, 0, 5), m: int(n.m, 0, 59) },
     family: (old ? [str(e?.oski), str(e?.jan)] : [e.family, str(e?.familyBest)]).filter(Boolean).join('\n'),
@@ -115,7 +112,7 @@ export const filled = {
   video: (e) => Object.values(e.video).some(Boolean), stream: (e) => Object.values(e.stream).some(Boolean),
 };
 export const isEmpty = (e) => !Object.values(filled).some((f) => f(e)) && !e.weather.tempManual && !e.weather.descManual;
-/** Selbst etwas eingetragen? Automatisches Wetter allein zählt nicht als erfasster Tag. */
+/** Selbst etwas eingetragen? Altes, früher automatisch geholtes Wetter allein zählt nicht als erfasster Tag. */
 export const byHand = (e) => Object.entries(filled).some(([k, f]) => (k === 'weather' ? e.weather.tempManual || e.weather.descManual : true) && f(e));
 /** Minuten gesamt; nichts oder 0:00 gilt als nicht erfasst. */
 export const minutes = (o) => ((o.h ?? 0) * 60 + (o.m ?? 0)) || null;
@@ -173,7 +170,7 @@ export function stats(list) {
     head: { n: head.length, days: head.length ? pain.length : null, level: avg(lev.map((e) => e.head.level)), levelN: lev.length, dur: avg(pd.map((e) => minutes(e.head))), durN: pd.length, types: tally(pain.flatMap((e) => e.head.types)) },
     care: { n: care.length, items: tally(care.flatMap((e) => e.selfcare.split(/[\n,;]+/))) },
     meal: { n: meal.length, howN: how.length, how: MEALS.map((m) => ({ name: m, count: how.filter((e) => e.mealHow === m).length })), list: meal, top: tally(meal.map((e) => e.meal)) },
-    weather: { n: temps.length, avg: avg(temps.map((e) => e.weather.temp)), min: ext(-1), max: ext(1), est: temps.filter((e) => e.weather.src === 'forecast' && !e.weather.tempManual).length, descN: descs.length, desc: tally(descs.map((e) => e.weather.desc)) },
+    weather: { n: temps.length, avg: avg(temps.map((e) => e.weather.temp)), min: ext(-1), max: ext(1), descN: descs.length, desc: tally(descs.map((e) => e.weather.desc)) },
     nap: { n: none.length + slept.length, slept: slept.length, avg: avg(slept.map((e) => minutes(e.nap))), none: none.length + slept.length ? none.length : null },
     sleep: { n: has('sleep').length, durN: lain.length, dur: avg(lain.map((e) => minutes(e.sleep))), qN: rated.length, q: avg(rated.map((e) => e.sleep.q10)) },
     water: { n: water.length, avg: avg(water.map((e) => e.water)), sum: water.length ? water.reduce((a, e) => a + e.water, 0) : null },
@@ -182,16 +179,6 @@ export function stats(list) {
     yt: watchStats(L, 'yt', (x) => x.n), tw: watchStats(L, 'tw', minutes),
     recipes: L.filter((e) => e.recipe), family: has('family'),
   };
-}
-
-/* ---------- Wetter (WMO-Codes) ---------- */
-const WMO = { 0: 'Sonnig', 1: 'Überwiegend sonnig', 2: 'Teils bewölkt', 3: 'Bedeckt', 45: 'Nebel', 48: 'Nebel mit Reif', 51: 'Leichter Nieselregen', 53: 'Nieselregen', 55: 'Starker Nieselregen', 56: 'Gefrierender Nieselregen', 57: 'Gefrierender Nieselregen', 61: 'Leichter Regen', 63: 'Regen', 65: 'Starker Regen', 66: 'Gefrierender Regen', 67: 'Gefrierender Regen', 71: 'Leichter Schneefall', 73: 'Schneefall', 75: 'Starker Schneefall', 77: 'Schneegriesel', 80: 'Leichte Regenschauer', 81: 'Regenschauer', 82: 'Heftige Regenschauer', 85: 'Schneeschauer', 86: 'Starke Schneeschauer', 95: 'Gewitter', 96: 'Gewitter mit Hagel', 99: 'Gewitter mit Hagel' };
-/** Liest genau den gefragten Tag aus der Open-Meteo-Antwort; fehlt er, kommt null zurück. */
-export function readWeather(json, date) {
-  const d = json?.daily, i = d?.time?.indexOf(date) ?? -1;
-  if (i < 0) return null;
-  const t = num(d.temperature_2m_mean?.[i], -90, 70), desc = WMO[d.weather_code?.[i]] || '';
-  return t === null && !desc ? null : { temp: t === null ? null : Math.round(t * 10) / 10, desc };
 }
 
 /* ---------- Herz aus 365 Feldern ---------- */
