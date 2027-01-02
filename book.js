@@ -120,6 +120,12 @@ export async function makeBook({ entries, photos, full, color, off = [], onStep 
       for (const x of o.by.slice(0, 25)) await para(`${x.name}: ${x.total ? each(x.total) + ', ' : ''}${x.days === 1 ? '1 Tag' : x.days + ' Tage'}`, INK, 600, 30);
     }
   }
+  for (const [g, t, info] of [['series', 'Serien', (x) => [x.total && (x.total === 1 ? '1 Folge' : `${x.total} Folgen`), x.done && 'zu Ende geschaut']], ['film', 'Filme', (x) => [C.fmtDay(x.last)]], ['audio', 'Hörbücher', (x) => [x.total && C.dur(x.total), x.done && 'zu Ende gehört']]]) {
+    const o = s[g]; if (!o.by.length) continue;
+    await page(t);
+    await nums(g === 'film' ? [[o.sum, 'Filme gesamt', base(o.n)]] : [[o.days, g === 'audio' ? 'Tage gehört' : 'Tage geschaut', base(o.n)], [o.sum === null ? null : g === 'audio' ? C.dur(o.sum) : o.sum, g === 'audio' ? 'Zeit gesamt' : 'Folgen gesamt', base(o.sumN)]]);
+    for (const x of [...o.by].sort((a, b) => (b.stars || 0) - (a.stars || 0))) { await room(90); await para(x.name, INK, 700, 30); await para([x.stars && (x.stars === 1 ? '1 Stern' : `${x.stars} Sterne`), ...info(x)].filter(Boolean).join(', '), SOFT, 600, 26); y += 12; }
+  }
   if (s.tops.length) {
     await page('Am meisten gehört');
     for (const t of s.tops) { await sub(t.name); await para(t.list.slice(0, 5).map((x) => `${x.name} ${x.count}×`).join(', '), INK, 600, 30); await para(t.n === 1 ? 'aus 1 Woche' : `aus ${t.n} Wochen`, SOFT, 600, 26); y += 10; }

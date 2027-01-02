@@ -81,6 +81,9 @@ export function normalize(e, date) {
     cycle: { has: typeof cy.has === 'boolean' ? cy.has : null, flow: int(cy.flow, 0, 3), sym: Array.isArray(cy.sym) ? SYMPTOMS.filter((t) => cy.sym.includes(t)) : [], note: str(cy.note) },
     yt: watched(e?.yt, (x) => ({ n: int(x?.n, 0, 99) })),
     tw: watched(e?.tw, (x) => ({ h: int(x?.h, 0, 24), m: int(x?.m, 0, 59) })),
+    series: watched(e?.series, (x) => ({ n: int(x?.n, 0, 99), done: x?.done === true, stars: int(x?.stars, 1, 5) })),
+    film: watched(e?.film, (x) => ({ stars: int(x?.stars, 1, 5) })),
+    audio: watched(e?.audio, (x) => ({ h: int(x?.h, 0, 24), m: int(x?.m, 0, 59), done: x?.done === true, stars: int(x?.stars, 1, 5) })),
     // Wochenrückblick, gehört immer zum Sonntag; favday: 0 = Montag bis 6 = Sonntag
     song: { title: str(so.title), artist: str(so.artist), year: str(so.year) },
     favday: int(e?.favday, 0, 6),
@@ -98,9 +101,9 @@ export function tidy(d) {
   e.head.note = e.head.note.trim(); e.weather.desc = e.weather.desc.trim();
   if (e.head.has !== true) Object.assign(e.head, { level: null, h: null, m: null, types: [], note: '' });
   e.cycle.note = e.cycle.note.trim(); if (e.cycle.has !== true) e.cycle.flow = null;
-  for (const g of ['yt', 'tw']) {
-    for (const x of e[g].list) x.who = x.who.trim().replace(/\s+/g, ' ');
-    e[g].list = e[g].has ? e[g].list.filter((x) => x.who || (g === 'yt' ? x.n !== null : x.h !== null || x.m !== null)) : [];
+  for (const g of ['yt', 'tw', 'series', 'film', 'audio']) {
+    for (const x of e[g].list) { x.who = x.who.trim().replace(/\s+/g, ' '); if (x.done === false) x.stars = null; }
+    e[g].list = e[g].has ? e[g].list.filter((x) => x.who || [x.n, x.h, x.m, x.stars].some((v) => v != null) || x.done) : [];
   }
   if (e.nap.none) e.nap.h = e.nap.m = null;
   if (!e.family) e.familyStar = false;
@@ -112,6 +115,7 @@ export const filled = {
   head: (e) => e.head.has !== null, selfcare: (e) => !!e.selfcare, meal: (e) => !!(e.meal || e.mealHow || e.recipe),
   weather: (e) => e.weather.temp !== null || !!e.weather.desc,
   nap: (e) => e.nap.none || e.nap.h !== null || e.nap.m !== null, family: (e) => !!e.family, yt: (e) => e.yt.has !== null, cycle: (e) => e.cycle.has !== null || e.cycle.sym.length > 0 || !!e.cycle.note, tw: (e) => e.tw.has !== null,
+  series: (e) => e.series.has !== null, film: (e) => e.film.has !== null, audio: (e) => e.audio.has !== null,
   song: (e) => Object.values(e.song).some(Boolean), favday: (e) => e.favday !== null, quote: (e) => Object.values(e.quote).some(Boolean),
   video: (e) => Object.values(e.video).some(Boolean), stream: (e) => Object.values(e.stream).some(Boolean),
 };
@@ -177,15 +181,15 @@ export function cycles(list, { start, len } = {}, now = today()) {
 /** Der wievielte Zyklustag ist k? */
 export function cycleDay(c, k) { const p = c.periods.filter((x) => x.start <= k).at(-1), n = p ? gap(p.start, k) + 1 : null; return n && n <= 60 ? n : null; }
 /** Wie viel von wem: Summe und Tage je Kanal, meiste zuerst. Zeilen ohne Zahl zählen nur als Tag. */
-function watchStats(L, g, val) {
+function watchStats(L, g, val, nameless = 'Ohne Kanal') {
   const asked = L.filter((e) => e[g].has !== null), yes = asked.filter((e) => e[g].has), by = new Map(), withVal = new Set();
   let sum = 0;
   for (const e of yes) for (const x of e[g].list) {
-    const name = x.who || 'Ohne Kanal', k = name.toLocaleLowerCase('de'), v = val(x), o = by.get(k) || { total: 0, dates: new Set() };
-    o.name = name; o.dates.add(e.date); if (v !== null) { o.total += v; sum += v; withVal.add(e.date); }
+    const name = x.who || nameless, k = name.toLocaleLowerCase('de'), v = val(x), o = by.get(k) || { total: 0, dates: new Set() };
+    o.name = name; o.dates.add(e.date); o.last = e.date; if (x.done) o.done = true; if (x.stars) o.stars = x.stars; if (v !== null) { o.total += v; sum += v; withVal.add(e.date); }
     by.set(k, o);
   }
-  return { n: asked.length, days: asked.length ? yes.length : null, sum: withVal.size ? sum : null, sumN: withVal.size, by: [...by.values()].map(({ name, total, dates }) => ({ name, total, days: dates.size })).sort((a, b) => b.total - a.total || b.days - a.days || a.name.localeCompare(b.name, 'de')) };
+  return { n: asked.length, days: asked.length ? yes.length : null, sum: withVal.size ? sum : null, sumN: withVal.size, by: [...by.values()].map(({ name, total, dates, last, done = false, stars = null }) => ({ name, total, days: dates.size, last, done, stars })).sort((a, b) => b.total - a.total || b.days - a.days || a.name.localeCompare(b.name, 'de')) };
 }
 export function stats(list) {
   const L = [...list].sort((a, b) => (a.date < b.date ? -1 : 1));
@@ -212,6 +216,7 @@ export function stats(list) {
     tops: [['Interpreten', 'song', 'artist'], ['Podcasts', 'quote', 'podcast']].map(([name, g, f]) => ({ name, id: g, ...top(has(g).map((e) => e[g][f])) })).filter((t) => t.n),
     songs: has('song'), quotes: has('quote'), videos: has('video'), streams: has('stream'), fav: { n: has('favday').length, list: has('favday'), by: WEEK.map((name, i) => ({ name, count: has('favday').filter((e) => e.favday === i).length })) },
     yt: watchStats(L, 'yt', (x) => x.n), tw: watchStats(L, 'tw', minutes),
+    series: watchStats(L, 'series', (x) => x.n, 'Ohne Titel'), film: watchStats(L, 'film', () => 1, 'Ohne Titel'), audio: watchStats(L, 'audio', minutes, 'Ohne Titel'),
     recipes: L.filter((e) => e.recipe), family: has('family'),
   };
 }
