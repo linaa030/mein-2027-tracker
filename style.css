@@ -84,7 +84,7 @@ label.f{display:block;font-weight:700;margin:16px 0 8px}
 .msg{margin:10px 0 0;font-size:14px;color:var(--soft)}.msg.bad{color:var(--hot);font-weight:700}
 .link{min-height:44px;font-weight:800;color:var(--hot);display:inline-flex;align-items:center;gap:8px;text-decoration:none}.link .i{width:19px;height:19px}
 .star{width:44px;height:44px;display:grid;place-items:center;color:var(--soft);flex:none}.star[aria-pressed=true]{color:#e09a00}.star[aria-pressed=true] .i{fill:#ffcb2e}
-.save{position:sticky;bottom:calc(78px + env(safe-area-inset-bottom));z-index:4;display:flex;justify-content:center;pointer-events:none;margin-bottom:10px}.save .go{pointer-events:auto;box-shadow:0 6px 20px #0003}
+.save{display:flex;justify-content:center;margin:18px 0 10px}
 .pics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.pics button{aspect-ratio:1;border-radius:18px;overflow:hidden;position:relative;background:var(--fill)}
 img{display:block;max-width:100%}.pics img,.mosaic img{width:100%;height:100%;object-fit:cover}
 .mosaic{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-flow:dense;gap:6px}.mosaic button{aspect-ratio:1;border-radius:14px;overflow:hidden;position:relative;background:var(--fill)}.mosaic .big{grid-column:span 2;grid-row:span 2}
