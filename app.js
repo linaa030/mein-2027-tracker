@@ -85,7 +85,7 @@ function carry() {
 }
 function openDay(date) {
   if (draft?.date === date) return;
-  flush(); draft = null; carry();
+  flush(); draft = null; openEnt = {}; asking = null; showNo.clear(); carry();
   draft = structuredClone(entries.get(date) || C.normalize({}, date)); dirty = false; recipeOpen = false;
   tempText = draft.weather.temp === null ? '' : String(draft.weather.temp).replace('.', ',');
 }
@@ -146,7 +146,7 @@ const SEC = {
 };
 Object.assign(SEC, {
   song: ({ song: s }) => field('song.title', s.title, 'Titel') + field('song.artist', s.artist, 'Interpret') + field('song.year', s.year, 'Erscheinungsjahr', 'inputmode="numeric" maxlength="4"'),
-  favday: (d) => `<div class="week" role="radiogroup" aria-label="Lieblingstag">${C.WEEK.map((w, i) => `<button role="radio" aria-checked="${d.favday === i}" data-fav="${i}" aria-label="${w}">${w.slice(0, 2)}</button>`).join('')}</div><label class="f" for="t-favwhy">Warum war es dein Lieblingstag?</label>${area('favwhy', d.favwhy, 'Warum war es dein Lieblingstag?')}`,
+  favday: (d) => `<div class="week" role="radiogroup" aria-label="Lieblingstag">${C.WEEK.map((w, i) => `<button role="radio" aria-checked="${d.favday === i}" data-fav="${i}" aria-label="${w}">${w.slice(0, 2)}</button>`).join('')}</div><label class="f" for="t-favwhy">Warum war es dein Lieblingstag?</label>${area('favwhy', d.favwhy, 'Warum war es dein Lieblingstag?')}${weekPic(d.date)}`,
   quote: ({ quote: q }) => `<label class="f" for="t-quote.text">Zitat</label>${area('quote.text', q.text, 'Zitat')}${field('quote.who', q.who, 'Wer hat’s gesagt?')}${field('quote.podcast', q.podcast, 'Podcast')}${field('quote.title', q.title, 'Titel der Folge')}${field('quote.minute', q.minute, 'Minute')}`,
   video: ({ video: v }) => field('video.title', v.title, 'Titel') + field('video.channel', v.channel, 'Kanal') + field('video.link', v.link, 'Link', 'inputmode="url" autocapitalize="off"'),
   stream: ({ stream: s }) => `${field('stream.who', s.who, 'Kanal')}${field('stream.topic', s.topic, 'Spiel oder Thema')}<label class="f" for="t-stream.moment">Bester Moment</label>${area('stream.moment', s.moment, 'Bester Moment')}`,
@@ -154,23 +154,38 @@ Object.assign(SEC, {
 /** Schon benutzte Kanalnamen als Vorschläge, damit immer gleich geschrieben wird. */
 const PICK = { sport: ['Spazieren', 'Joggen', 'Yoga', 'Krafttraining', 'Radfahren', 'Schwimmen', 'Tanzen'], spend: ['Einkaufen', 'Essen & Trinken', 'Ausgehen', 'Kleidung', 'Fahrt', 'Uni', 'Wohnen', 'Geschenke'] };
 const known = (g) => { const m = new Map(); for (const e of entries.values()) for (const x of e[g].list) if (x.who && !PICK[g]?.includes(x.who)) m.set(x.who.toLocaleLowerCase('de'), x.who); return `<datalist id="dl-${g}">${[...m.values()].sort((a, b) => a.localeCompare(b, 'de')).map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist>`; };
+/** Fertige Einträge schrumpfen auf eine Zeile. Offen ist je Tracker höchstens einer, leere sind immer offen. */
+let openEnt = {}, asking = null, showNo = new Set();
+const YESNO = ['yt', 'tw', 'series', 'film', 'audio', 'sport', 'friends', 'spend'];
+const hasData = (x) => !!(x.who.trim() || x.done || x.acts?.length || [x.with, x.place, x.note].some((v) => v?.trim()) || [x.n, x.h, x.m, x.stars, x.cents].some((v) => v != null));
+const shrunk = (g, x, i) => openEnt[g] !== i && hasData(x);
+const brief = (g, x, i) => {
+  const t = C.minutes(x), w = x.with?.trim(), name = [...(x.acts || []), x.who.trim()].filter(Boolean).join(', ') || (w ? `mit ${w}` : 'Ohne Titel');
+  const info = [x.n && (g === 'yt' ? videosTxt(x.n) : episodes(x.n)), t && C.dur(t), x.cents != null && C.euro(x.cents), x.done && 'zu Ende', x.place?.trim(), w && !name.startsWith('mit ') && `mit ${w}`].filter(Boolean).join(', ');
+  return `<button class="brief" data-ent="${g}:${i}" aria-label="${esc(name)} bearbeiten"><span><b>${esc(name)}</b>${info ? `<small>${esc(info)}</small>` : ''}</span>${g === 'film' ? stars(x.stars) : ''}${icon('down')}</button>`;
+};
+/** Unter den Einträgen: weiteren hinzufügen und, solange einer offen ist, „Fertig“ */
+const foot = (g, more, list) => `<div class="foot"><button class="link" data-more="${g}">${icon('plus')}${more}</button>${list.some((x, i) => !shrunk(g, x, i)) ? `<button class="fin" data-fin="${g}">Fertig</button>` : ''}</div>`;
+/** Kleines X: holt Nein und Ja zurück, ohne etwas zu löschen */
+const undo = (t) => `<button class="clr" data-ask="${t.id}" aria-label="${esc(t.name)}: zurück zu Nein und Ja">${icon('x')}</button>`;
+const yes = (t) => YESNO.includes(t.id) && draft[t.id].has && asking !== t.id;
 const watch = (g, name, amount) => (d, bare) => {
   const o = d[g]; if (o.has && !o.list.length) o.list.push(blank(g));
   return (bare ? '' : `<label class="f">Hast du ${name} geschaut?</label><div class="opts two" role="radiogroup" aria-label="${name} geschaut">${opt(`data-seen="${g}:0"`, o.has === false, 'Nein')}${opt(`data-seen="${g}:1"`, o.has === true, 'Ja')}</div>`)
-    + (o.has ? o.list.map((x, i) => `<div class="ent" role="group" aria-label="Kanal ${i + 1}"><div class="dh"><label for="t-${g}.list.${i}.who">Kanal</label>${o.list.length > 1 ? `<button class="clr" data-drop="${g}:${i}" aria-label="Kanal ${i + 1} entfernen">${icon('x')}</button>` : ''}</div><input class="txt" id="t-${g}.list.${i}.who" data-text="${g}.list.${i}.who" list="dl-${g}" autocomplete="off" value="${esc(x.who)}">${amount(`${g}.list.${i}`, x)}</div>`).join('') + known(g) + `<button class="link" data-more="${g}">${icon('plus')}Weiteren Kanal hinzufügen</button>` : '');
+    + (o.has ? o.list.map((x, i) => shrunk(g, x, i) ? brief(g, x, i) : `<div class="ent" role="group" aria-label="Kanal ${i + 1}"><div class="dh"><label for="t-${g}.list.${i}.who">Kanal</label>${o.list.length > 1 ? `<button class="clr" data-drop="${g}:${i}" aria-label="Kanal ${i + 1} entfernen">${icon('x')}</button>` : ''}</div><input class="txt" id="t-${g}.list.${i}.who" data-text="${g}.list.${i}.who" list="dl-${g}" autocomplete="off" value="${esc(x.who)}">${amount(`${g}.list.${i}`, x)}</div>`).join('') + known(g) + foot(g, 'Weiteren Kanal hinzufügen', o.list) : '');
 };
 const blank = (g) => ({ yt: { who: '', n: null }, tw: { who: '', h: null, m: null }, series: { who: '', n: null, done: false, stars: null }, film: { who: '', stars: null }, event: { who: '', place: '', with: '', note: '' }, todo: { who: '', done: false, from: null }, sport: { who: '', h: null, m: null }, friends: { who: '', acts: [], with: '' }, spend: { who: '', cents: null }, audio: { who: '', h: null, m: null, done: false, stars: null } })[g];
 Object.assign(SEC, {
   yt: watch('yt', 'YouTube', (p, x) => `<label class="f">Wie viele Videos?</label>${stepper(p + '.n', x.n, 'Videos', '', false, 99)}`),
   tw: watch('tw', 'Twitch', (p, x) => duration(p, x, 24)),
 });
-/** Serien, Filme und Hörbücher: Titel, Menge und Sterne; bei Serien und Hörbüchern gibt es die Sterne erst am Ende. */
+/** Serien, Filme und Hörbücher: Titel und Menge, bei Filmen dazu Sterne. */
 const rate = (p, v, q) => `<label class="f">${q}</label><div class="rate" role="group" aria-label="Sterne">${[1, 2, 3, 4, 5].map((i) => `<button class="star" data-rate="${p}:${i}" aria-pressed="${v >= i}" aria-label="${i === 1 ? '1 Stern' : i + ' Sterne'}">${icon('star')}</button>`).join('')}</div>`;
-const ending = (p, x, l, q) => `<button class="tog" role="switch" aria-checked="${x.done}" data-done="${p}">${l}<i></i></button>${x.done ? rate(p, x.stars, q) : ''}`;
+const ending = (p, x, l) => `<button class="tog" role="switch" aria-checked="${x.done}" data-done="${p}">${l}<i></i></button>`;
 const media = (g, q, more, amount, entry) => (d, bare) => {
   const o = d[g]; if (o.has && !o.list.length) o.list.push(blank(g));
   return (bare ? '' : `<label class="f">${q}</label><div class="opts two" role="radiogroup" aria-label="${q}">${opt(`data-seen="${g}:0"`, o.has === false, 'Nein')}${opt(`data-seen="${g}:1"`, o.has === true, 'Ja')}</div>`)
-    + (o.has ? o.list.map((x, i) => `<div class="ent" role="group" aria-label="${entry ? 'Eintrag' : 'Titel'} ${i + 1}">${entry ? entry(`${g}.list.${i}`, x, o.list.length > 1) : `<div class="dh"><label for="t-${g}.list.${i}.who">Titel</label>${o.list.length > 1 ? `<button class="clr" data-drop="${g}:${i}" aria-label="${entry ? 'Eintrag' : 'Titel'} ${i + 1} entfernen">${icon('x')}</button>` : ''}</div><input class="txt" id="t-${g}.list.${i}.who" data-text="${g}.list.${i}.who" list="dl-${g}" autocomplete="off" value="${esc(x.who)}">`}${amount(`${g}.list.${i}`, x)}</div>`).join('') + known(g) + `<button class="link" data-more="${g}">${icon('plus')}${more}</button>` : '');
+    + (o.has ? o.list.map((x, i) => shrunk(g, x, i) ? brief(g, x, i) : `<div class="ent" role="group" aria-label="${entry ? 'Eintrag' : 'Titel'} ${i + 1}">${entry ? entry(`${g}.list.${i}`, x, o.list.length > 1) : `<div class="dh"><label for="t-${g}.list.${i}.who">Titel</label>${o.list.length > 1 ? `<button class="clr" data-drop="${g}:${i}" aria-label="${entry ? 'Eintrag' : 'Titel'} ${i + 1} entfernen">${icon('x')}</button>` : ''}</div><input class="txt" id="t-${g}.list.${i}.who" data-text="${g}.list.${i}.who" list="dl-${g}" autocomplete="off" value="${esc(x.who)}">`}${amount(`${g}.list.${i}`, x)}</div>`).join('') + known(g) + foot(g, more, o.list) : '');
 };
 const pick = (g, q, other) => (p, x, many) => `<div class="dh"><span>${q}</span>${many ? `<button class="clr" data-drop="${g}:${p.split('.')[2]}" aria-label="Eintrag entfernen">${icon('x')}</button>` : ''}</div><div class="chips mv" role="radiogroup" aria-label="${q}">${PICK[g].map((v) => `<button role="radio" aria-checked="${x.who === v}" data-move-it="${p}:${v}">${v}</button>`).join('')}</div><label class="f" for="t-${p}.who">${other}</label><input class="txt" id="t-${p}.who" data-text="${p}.who" list="dl-${g}" autocomplete="off" placeholder="Hier selbst reinschreiben" value="${esc(PICK[g].includes(x.who) ? '' : x.who)}">`;
 /** Die häufigsten Namen zum Antippen */
@@ -187,10 +202,10 @@ Object.assign(SEC, {
     const l = d.todo.list; if (!l.length) l.push(blank('todo'));
     return `<ul class="todo">${l.map((x, i) => `<li class="${x.done ? 'done' : ''}"><button role="checkbox" aria-checked="${x.done}" aria-label="Erledigt: ${esc(x.who) || 'Aufgabe'}" data-done="todo.list.${i}">${icon('check')}</button><textarea rows="1" id="t-todo.list.${i}.who" data-text="todo.list.${i}.who" aria-label="Aufgabe ${i + 1}" enterkeyhint="next">${esc(x.who)}</textarea><button class="clr" data-drop="todo:${i}" aria-label="Aufgabe ${i + 1} entfernen">${icon('x')}</button></li>`).join('')}</ul><button class="link" data-more="todo">${icon('plus')}Aufgabe hinzufügen</button>`;
   },
-  event: (d) => d.event.list.map((x, i) => `<div class="ent" role="group" aria-label="Event ${i + 1}"><div class="dh"><label for="t-event.list.${i}.who">Was war los?</label><button class="clr" data-drop="event:${i}" aria-label="Event ${i + 1} entfernen">${icon('x')}</button></div><input class="txt" id="t-event.list.${i}.who" data-text="event.list.${i}.who" autocomplete="off" placeholder="Hochzeit, Familienfest, Konzert …" value="${esc(x.who)}">${field(`event.list.${i}.place`, x.place, 'Wo?')}${field(`event.list.${i}.with`, x.with, 'Mit wem?')}<label class="f" for="t-event.list.${i}.note">Wie war’s?</label>${area(`event.list.${i}.note`, x.note, 'Wie war’s?')}</div>`).join('') + `<button class="link" data-more="event">${icon('plus')}${d.event.list.length ? 'Weiteres' : 'Besonderes'} Event einfügen</button>`,
-  series: media('series', 'Hast du eine Serie geschaut?', 'Weitere Serie hinzufügen', (p, x) => `<label class="f">Wie viele Folgen?</label>${stepper(p + '.n', x.n, 'Folgen', '', false, 99)}${ending(p, x, 'Zu Ende geschaut', 'Wie fandest du sie?')}`),
+  event: (d) => d.event.list.map((x, i) => shrunk('event', x, i) ? brief('event', x, i) : `<div class="ent" role="group" aria-label="Event ${i + 1}"><div class="dh"><label for="t-event.list.${i}.who">Was war los?</label><button class="clr" data-drop="event:${i}" aria-label="Event ${i + 1} entfernen">${icon('x')}</button></div><input class="txt" id="t-event.list.${i}.who" data-text="event.list.${i}.who" autocomplete="off" placeholder="Hochzeit, Familienfest, Konzert …" value="${esc(x.who)}">${field(`event.list.${i}.place`, x.place, 'Wo?')}${field(`event.list.${i}.with`, x.with, 'Mit wem?')}<label class="f" for="t-event.list.${i}.note">Wie war’s?</label>${area(`event.list.${i}.note`, x.note, 'Wie war’s?')}</div>`).join('') + foot('event', `${d.event.list.length ? 'Weiteres' : 'Besonderes'} Event einfügen`, d.event.list),
+  series: media('series', 'Hast du eine Serie geschaut?', 'Weitere Serie hinzufügen', (p, x) => `<label class="f">Wie viele Folgen?</label>${stepper(p + '.n', x.n, 'Folgen', '', false, 99)}${ending(p, x, 'Zu Ende geschaut')}`),
   film: media('film', 'Hast du einen Film geschaut?', 'Weiteren Film hinzufügen', (p, x) => rate(p, x.stars, 'Wie fandest du ihn?')),
-  audio: media('audio', 'Hast du ein Hörbuch gehört?', 'Weiteres Hörbuch hinzufügen', (p, x) => `${duration(p, x, 24)}${ending(p, x, 'Zu Ende gehört', 'Wie fandest du es?')}`),
+  audio: media('audio', 'Hast du ein Hörbuch gehört?', 'Weiteres Hörbuch hinzufügen', (p, x) => `${duration(p, x, 24)}${ending(p, x, 'Zu Ende gehört')}`),
 });
 /** Zyklus bis heute; der offene Tag zählt mit dem, was gerade auf dem Bildschirm steht. */
 const myCycle = () => { const l = past().filter((e) => e.date !== draft?.date); if (draft && draft.date <= C.today()) l.push(draft); return C.cycles(l, { start: settings.cycleStart, len: settings.cycleLen }); };
@@ -202,17 +217,22 @@ SEC.cycle = (d) => {
     + `<label class="f">Beschwerden</label><div class="chips">${C.SYMPTOMS.map((t) => `<button role="checkbox" aria-checked="${y.sym.includes(t)}" data-sym="${t}">${t}</button>`).join('')}</div><label class="f" for="t-cycle.note">Notiz</label>${area('cycle.note', y.note, 'Notiz zum Zyklus')}`;
 };
 const starField = { family: 'familyStar' };
-const secInner = (t) => `<h2>${esc(t.name)}${starField[t.id] ? starBtn(t.id, draft[starField[t.id]]) : ''}</h2>${SEC[t.id](draft)}`;
+const secInner = (t) => `<h2>${esc(t.name)}${starField[t.id] ? starBtn(t.id, draft[starField[t.id]]) : ''}${yes(t) ? undo(t) : ''}</h2>${SEC[t.id](draft, yes(t))}`;
 /** Im Check-in stehen diese Tracker gemeinsam in einem Feld „Medien“. */
 const MEDIA = ['yt', 'tw', 'series', 'film', 'audio', 'song', 'quote', 'video', 'stream'];
 const isDaily = (t) => TRACKERS.includes(t);
-const rowInner = (t) => (isDaily(t)
-  ? `<div class="mh"><h3>${esc(t.name)}</h3><div class="chips" role="radiogroup" aria-label="${esc(t.name)}">${[['0', false, 'Nein'], ['1', true, 'Ja']].map(([v, on, l]) => `<button role="radio" aria-checked="${draft[t.id].has === on}" data-seen="${t.id}:${v}">${l}</button>`).join('')}</div></div>${SEC[t.id](draft, true)}`
-  : `<details${C.filled[t.id](draft) ? ' open' : ''}><summary><h3>${esc(t.name)}</h3>${icon('plus')}</summary>${SEC[t.id](draft)}</details>`);
+const weekTxt = (g) => { const x = draft[g]; return ({ song: [x.title, x.artist], quote: [x.who, x.podcast, x.title, x.text], video: [x.title, x.channel, x.link], stream: [x.who, x.topic, x.moment] })[g].map((v) => v.trim()).filter(Boolean).slice(0, 2).join(', '); };
+document.addEventListener('toggle', (ev) => { const g = ev.target.dataset?.week; if (g && draft) $('small', ev.target).textContent = weekTxt(g); }, true);
+/** „Nein“ blendet den Tracker für diesen Tag aus; unten lässt er sich wieder einblenden. */
+const gone = (t) => isDaily(t) && draft[t.id].has === false && !showNo.has(t.id);
+const rowInner = (t) => (gone(t) ? '' : isDaily(t)
+  ? `<div class="mh"><h3>${esc(t.name)}</h3>${yes(t) ? undo(t) : `<div class="chips" role="radiogroup" aria-label="${esc(t.name)}">${[['0', false, 'Nein'], ['1', true, 'Ja']].map(([v, on, l]) => `<button role="radio" aria-checked="${draft[t.id].has === on}" data-seen="${t.id}:${v}">${l}</button>`).join('')}</div>`}</div>${SEC[t.id](draft, true)}`
+  : `<details data-week="${t.id}"><summary><h3>${esc(t.name)}<small>${esc(weekTxt(t.id))}</small></h3>${icon('plus')}</summary>${SEC[t.id](draft)}</details>`);
 const openMedia = () => trackersOn(draft.date).filter((t) => MEDIA.includes(t.id) && isDaily(t) && draft[t.id].has === null);
 const restBtn = (l) => { const n = openMedia().length; return n > 1 || (n && l.some((t) => isDaily(t) && draft[t.id].has !== null)) ? `<button class="none" data-act="nomedia">${l.some((t) => isDaily(t) && draft[t.id].has !== null) ? 'Sonst nichts' : 'Nichts davon'}</button>` : ''; };
+const backBtn = (l) => (l.some(gone) ? '<button class="chg bk" data-act="showno">Ausgeblendete wieder zeigen</button>' : '');
 const mediaList = () => trackersOn(draft.date).filter((t) => MEDIA.includes(t.id));
-const mediaBox = (l) => `<div class="card"><div class="mh mt"><h2>Medien</h2><a class="link" href="#medien">Auswählen</a></div>${l.map((t) => `<section class="mrow" id="s-${t.id}">${rowInner(t)}</section>`).join('')}<div id="mrest">${restBtn(l)}</div></div>`;
+const mediaBox = (l) => `<div class="card"><div class="mh mt"><h2>Medien</h2><a class="link" href="#medien">Auswählen</a></div>${l.map((t) => `<section class="mrow" id="s-${t.id}"${gone(t) ? ' hidden' : ''}>${rowInner(t)}</section>`).join('')}<div id="mrest">${restBtn(l)}${backBtn(l)}</div></div>`;
 /** Die Tracker eines Tages, mehrere Medien zu einem Eintrag „Medien“ zusammengefasst. */
 function pages(date) {
   const all = trackersOn(date), l = all.filter((t) => MEDIA.includes(t.id));
@@ -220,12 +240,19 @@ function pages(date) {
 }
 const box = (t) => (t.list ? mediaBox(t.list) : `<div class="card">${section(t)}</div>`);
 const section = (t) => `<section id="s-${t.id}">${secInner(t)}</section>`;
-function redraw(id) { const el = $('#s-' + id); if (el && draft) { el.innerHTML = (el.className === 'mrow' ? rowInner : secInner)(trackersOn(draft.date).find((t) => t.id === id)); fit(el); const r = $('#mrest'); if (r && el.className === 'mrow') r.innerHTML = restBtn(mediaList()); } }
+function redraw(id) {
+  const el = $('#s-' + id), t = el && draft && trackersOn(draft.date).find((x) => x.id === id); if (!t) return;
+  const row = el.className === 'mrow'; el.innerHTML = (row ? rowInner : secInner)(t); if (row) el.hidden = gone(t); fit(el);
+  const r = $('#mrest'); if (r && row) r.innerHTML = restBtn(mediaList()) + backBtn(mediaList());
+}
 const fit = (r = document) => $$('textarea', r).forEach((t) => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; });
 const picBtn = (p, cls = '') => `<button class="${cls}" data-photo="${p.id}" aria-label="Foto vom ${C.fmtDay(p.date)}"><img src="${thumb(p)}" alt="" loading="lazy">${p.star ? `<span class="s">${icon('star')}</span>` : ''}</button>`;
-const kindOf = (p) => (['food', 'selfcare'].includes(p.kind) ? p.kind : 'family');
-const SECTION_OF = { food: 'meal', selfcare: 'selfcare', family: 'family' };
+const kindOf = (p) => (['food', 'selfcare', 'week'].includes(p.kind) ? p.kind : 'family');
+const SECTION_OF = { food: 'meal', selfcare: 'selfcare', family: 'family', week: 'favday' };
 const plainPics = (d, kind) => { const l = photoList((p) => p.date === d && kindOf(p) === kind); return l.length ? `<label class="f">Fotos</label><div class="pics">${l.map((p) => picBtn(p)).join('')}</div>` : ''; };
+/** Ein Lieblingsbild je Woche */
+const weekPic = (d) => { const p = photoList((x) => x.date === d && kindOf(x) === 'week')[0]; return `<label class="f">Lieblingsbild der Woche</label>${p ? `<div class="pics one">${picBtn(p)}</div>` : ''}<div class="adds"><button class="link" data-act="add" data-date="${d}" data-kind="week">${p ? 'Austauschen' : 'Foto hinzufügen'}</button></div>`; };
+const weekCard = (f = () => true) => { const l = photoList((p) => kindOf(p) === 'week' && f(p)); return l.length ? card('Lieblingsbilder der Woche', mosaic(l)) : ''; };
 const isFamily = (p) => kindOf(p) === 'family';
 const addPhoto = (d, kind) => `<div class="adds"><button class="link" data-act="add" data-date="${d}" data-kind="${kind}">Foto hinzufügen</button></div>`;
 const SAVE = '<div class="save"><button class="go" data-act="save">Tagesdaten speichern</button></div>';
@@ -434,7 +461,7 @@ function month(m) {
     yt: ytCard(s), tw: twCard(s), ...mediaCards(s), friends: friendCard(s), spend: card('Ausgaben', N.spend + spendBy(s) + (s.spend.sum ? daily('Ausgaben je Tag', ks, ax, daySum, C.euro, 'var(--pc)') : '')), stress: card('Stresslevel', N.stress + (s.stress.n ? daily('Stress je Tag', ks, ax, (e) => e.stress, String, 'var(--pc)') : '')),
     event: eventCard(s), todo: todoCard(s), sport: sportCard(s), ...weekly(s),
   };
-  return `<header class="bar">${nav(m > 1 && 'monat-' + (m - 1), 'left', 'Vorheriger Monat')}<div><h1>${C.MONTHS[m - 1]}</h1><span class="soft">${s.n ? (s.n === 1 ? '1 erfasster Tag' : s.n + ' erfasste Tage') : '2027'}</span></div>${nav(m < 12 && 'monat-' + (m + 1), 'right', 'Nächster Monat')}</header>${bdayMonth(m)}${isOff('mood') ? vs : ''}${stack(cards)}${card('Fotocollage', pics.length ? mosaic(pics) : none('Noch keine Fotos.'))}`;
+  return `<header class="bar">${nav(m > 1 && 'monat-' + (m - 1), 'left', 'Vorheriger Monat')}<div><h1>${C.MONTHS[m - 1]}</h1><span class="soft">${s.n ? (s.n === 1 ? '1 erfasster Tag' : s.n + ' erfasste Tage') : '2027'}</span></div>${nav(m < 12 && 'monat-' + (m + 1), 'right', 'Nächster Monat')}</header>${bdayMonth(m)}${isOff('mood') ? vs : ''}${stack(cards)}${weekCard((p) => C.monthOf(p.date) === m)}${card('Fotocollage', pics.length ? mosaic(pics) : none('Noch keine Fotos.'))}`;
 }
 /** Markierte Fotos; ohne Markierung eine gleichmäßige Auswahl über das Jahr. */
 export function pickPhotos(max = 24) { const all = photoList(isFamily), st = all.filter((p) => p.star); if (st.length) return st; return all.length <= max ? all : Array.from({ length: max }, (_, i) => all[Math.floor((i * all.length) / max)]); }
@@ -457,7 +484,7 @@ function year() {
     stress: card('Stresslevel', N.stress + (s.stress.n ? columns('Ø Stress je Monat', ms.map((o, i) => ({ ax: ini[i], lab: o.s.stress.avg === null ? '' : C.de(o.s.stress.avg), tip: `${o.n}: ${o.s.stress.avg === null ? 'nicht erfasst' : `${C.de(o.s.stress.avg)} (${on(o.s.stress.n)})`}`, parts: o.s.stress.avg === null ? [] : [{ v: o.s.stress.avg, color: 'var(--pc)' }] }))) : '')),
     event: eventCard(s), todo: todoCard(s, true), sport: sportCard(s), ...weekly(s, true),
   };
-  return `<header class="hero" style="padding-bottom:26px"><h1>Mein 2027</h1>${yearHeart()}<p>${s.n ? `${s.n} von 365 Tagen festgehalten` : 'Dein Erinnerungsbuch füllt sich mit jedem Tag'}</p><button class="go" data-act="pdf">Als PDF sichern</button></header>${stack(cards)}${card('Fotocollage', pics.length ? mosaic(pics) + `<a class="link" href="#collage">Alle Fotos ansehen${icon('right')}</a>` : none('Noch keine Fotos.'))}`;
+  return `<header class="hero" style="padding-bottom:26px"><h1>Mein 2027</h1>${yearHeart()}<p>${s.n ? `${s.n} von 365 Tagen festgehalten` : 'Dein Erinnerungsbuch füllt sich mit jedem Tag'}</p><button class="go" data-act="pdf">Als PDF sichern</button></header>${stack(cards)}${weekCard()}${card('Fotocollage', pics.length ? mosaic(pics) + `<a class="link" href="#collage">Alle Fotos ansehen${icon('right')}</a>` : none('Noch keine Fotos.'))}`;
 }
 function collage() {
   const all = photoList(isFamily), t = C.today();
@@ -620,11 +647,17 @@ document.addEventListener('click', async (ev) => {
     if (d.per) { const v = d.per === '1'; put('cycle.has', draft.cycle.has === v ? null : v); return redraw('cycle'); }
     if (d.flow) { put('cycle.flow', draft.cycle.flow === +d.flow ? null : +d.flow); return redraw('cycle'); }
     if (d.sym) { const l = draft.cycle.sym; put('cycle.sym', l.includes(d.sym) ? l.filter((x) => x !== d.sym) : [...l, d.sym]); return redraw('cycle'); }
-    if (d.seen) { const [g, v] = d.seen.split(':'), on = v === '1'; put(g + '.has', draft[g].has === on ? null : on); return redraw(g); }
+    if (d.fin) { const g = d.fin, el = $('#s-' + g); delete openEnt[g]; redraw(g); if (el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: 'start' }); return; }
+    if (d.ask) { if (draft[d.ask].list.some(hasData)) asking = d.ask; else put(d.ask + '.has', null); redraw(d.ask); return $(`[data-seen="${d.ask}:1"]`).focus({ preventScroll: true }); }
+    if (d.ent) {
+      const [g, i] = d.ent.split(':'), y = b.getBoundingClientRect().top; openEnt[g] = +i; redraw(g);
+      const el = $(`[id="t-${g}.list.${i}.who"]`).closest('.ent'); return scrollBy(0, el.getBoundingClientRect().top - y);
+    }
+    if (d.seen) { const [g, v] = d.seen.split(':'), on = v === '1'; if (showNo.delete(g) && !on) return redraw(g); if (asking === g) { asking = null; if (on && draft[g].has) return redraw(g); } if (on) openEnt[g] = draft[g].list.length ? openEnt[g] : 0; put(g + '.has', draft[g].has === on ? null : on); return redraw(g); }
     if (d.rate) { const [p, v] = d.rate.split(':'); put(p + '.stars', at(p).stars === +v ? null : +v); return redraw(p.split('.')[0]); }
     if (d.done) { if (d.done.startsWith('todo.') && !at(d.done).who.trim()) return; put(d.done + '.done', !at(d.done).done); return redraw(d.done.split('.')[0]); }
-    if (d.more) { draft[d.more].list.push(blank(d.more)); redraw(d.more); if (PICK[d.more] || d.more === 'friends') return; return $(`[id="t-${d.more}.list.${draft[d.more].list.length - 1}.who"]`).focus(); }
-    if (d.drop) { const [g, i] = d.drop.split(':'); draft[g].list.splice(+i, 1); dirty = true; return redraw(g); }
+    if (d.more) { draft[d.more].list.push(blank(d.more)); openEnt[d.more] = draft[d.more].list.length - 1; redraw(d.more); if (PICK[d.more] || d.more === 'friends') return; return $(`[id="t-${d.more}.list.${draft[d.more].list.length - 1}.who"]`).focus(); }
+    if (d.drop) { const [g, i] = d.drop.split(':'); draft[g].list.splice(+i, 1); delete openEnt[g]; dirty = true; return redraw(g); }
     if (d.level) { put('head.level', draft.head.level === +d.level ? null : +d.level); return redraw('head'); }
     if (d.pain) { const t = draft.head.types; put('head.types', t.includes(d.pain) ? t.filter((x) => x !== d.pain) : [...t, d.pain]); return redraw('head'); }
     if (d.how) { put('mealHow', draft.mealHow === d.how ? null : d.how); return redraw('meal'); }
@@ -634,7 +667,7 @@ document.addEventListener('click', async (ev) => {
     recipe: () => { recipeOpen = true; redraw('meal'); $('#t-recipe').focus(); },
     nonap: () => { put('nap.none', !draft.nap.none); redraw('nap'); },
     sign: () => { const t = tempText.trim(), n = /^[-−–]/.test(t) ? t.slice(1) : '-' + t; $('#t-temp').value = n; setTemp(n); $('#t-temp').focus(); },
-    add: () => { addDate = d.date; addKind = d.kind || 'family'; $('#pick').click(); },
+    add: () => { addDate = d.date; addKind = d.kind || 'family'; $('#pick').multiple = addKind !== 'week'; $('#pick').click(); },
     addbday: () => {
       const y = $('[data-bd="neu:y"]').value.trim(), day = +newB.day, leap = newB.d > new Date(2024, newB.m, 0).getDate();
       if (!newB.name.trim()) return toast('Bitte einen Namen eingeben');
@@ -643,6 +676,7 @@ document.addEventListener('click', async (ev) => {
       settings.birthdays = [...(settings.birthdays || []), C.birthday({ ...newB, name: newB.name.trim(), id: crypto.randomUUID() })]; newB = C.birthday({}); saveSettings(); route(); toast('Geburtstag eingetragen');
     },
     news: () => news(),
+    showno: () => mediaList().filter(gone).forEach((t) => { showNo.add(t.id); redraw(t.id); }),
     nomedia: () => openMedia().forEach((t) => { put(t.id + '.has', false); redraw(t.id); }),
     resetlist: async () => { if (!await ask('Zurücksetzen?', 'Alle Tracker sind wieder zu sehen und stehen in der ursprünglichen Reihenfolge.', 'Zurücksetzen')) return; delete settings.order; delete settings.off; redrawList(); },
     compare: () => { compare = !compare; const y = scrollY; route(); scrollTo(0, y); },
@@ -662,7 +696,8 @@ async function shrink(img, max, q) {
   const b = await new Promise((r) => c.toBlob(r, 'image/jpeg', q)), o = { w: c.width, h: c.height, buf: await b.arrayBuffer() }; c.width = c.height = 0; return o;
 }
 async function addPhotos(files) {
-  const date = addDate, kind = addKind; let ok = 0, bad = 0, full = false;
+  const date = addDate, kind = addKind; let ok = 0, bad = 0, full = false, last = null;
+  if (kind === 'week') files = files.slice(0, 1);
   for (const f of files) {
     const img = new Image(), u = URL.createObjectURL(f);
     try {
@@ -670,18 +705,21 @@ async function addPhotos(files) {
       const big = await shrink(img, 1800, 0.84), sm = await shrink(img, 560, 0.8);
       const p = { id: [...crypto.getRandomValues(new Uint8Array(12))].map((n) => n.toString(16).padStart(2, '0')).join(''), date, kind, star: false, w: big.w, h: big.h, added: Date.now() + ok, thumb: sm.buf };
       try { await S.putPhoto(p, big.buf); } catch { full = true; break; }
-      photos.set(p.id, p); ok++;
+      photos.set(p.id, p); last = p; ok++;
     } catch { bad++; } finally { URL.revokeObjectURL(u); }
   }
+  // Das neue Lieblingsbild ersetzt das alte erst, wenn es sicher gespeichert ist.
+  if (kind === 'week' && last) for (const o of photoList((x) => x.date === date && kindOf(x) === 'week' && x !== last)) { try { await S.delPhoto(o.id); photos.delete(o.id); URL.revokeObjectURL(urls.get(o.id)); urls.delete(o.id); } catch { /* bleibt dann einfach erhalten */ } }
   if (draft?.date === date) redraw(SECTION_OF[kind]); else if (location.hash === '#collage') route();
   toast(full ? 'Kein Platz mehr für weitere Fotos' : bad ? `${bad} Bild konnte nicht gelesen werden` : ok === 1 ? 'Foto gespeichert' : `${ok} Fotos gespeichert`);
 }
 async function view(id) {
-  const scope = location.hash.startsWith('#monat-') ? (p) => isFamily(p) && C.monthOf(p.date) === +location.hash.slice(7) : draft ? (p) => p.date === draft.date && kindOf(p) === kindOf(photos.get(id)) : isFamily;
+  const kind = kindOf(photos.get(id)), m = location.hash.startsWith('#monat-') && +location.hash.slice(7);
+  const scope = (p) => kindOf(p) === kind && (m ? C.monthOf(p.date) === m : !draft || p.date === draft.date);
   const d = $('#viewer'); let list = photoList(scope), i = list.findIndex((p) => p.id === id), url;
   const show = async () => {
     const p = list[i]; if (!p) return d.close();
-    d.innerHTML = `<header><button id="vx" aria-label="Schließen">${icon('x')}</button><button id="vd">${C.fmtDay(p.date)}</button><button class="star" id="vs" aria-pressed="${p.star}" aria-label="Lieblingsfoto">${icon('star')}</button></header><img src="${thumb(p)}" alt="Foto vom ${C.fmtDay(p.date)}"><footer><button id="vp" ${i ? '' : 'disabled'} aria-label="Vorheriges Foto">${icon('left')}</button><button id="vt" aria-label="Foto löschen">${icon('trash')}</button><button id="vn" ${i < list.length - 1 ? '' : 'disabled'} aria-label="Nächstes Foto">${icon('right')}</button></footer>`;
+    d.innerHTML = `<header><button id="vx" aria-label="Schließen">${icon('x')}</button><button id="vd">${C.fmtDay(p.date)}</button><button class="star" id="vs" aria-pressed="${p.star}" aria-label="Als Liebling markieren">${icon('star')}</button></header><img src="${thumb(p)}" alt="Foto vom ${C.fmtDay(p.date)}"><footer><button id="vp" ${i ? '' : 'disabled'} aria-label="Vorheriges Foto">${icon('left')}</button><button id="vt" aria-label="Foto löschen">${icon('trash')}</button><button id="vn" ${i < list.length - 1 ? '' : 'disabled'} aria-label="Nächstes Foto">${icon('right')}</button></footer>`;
     $('#vx').onclick = () => d.close(); $('#vp').onclick = () => { i--; show(); }; $('#vn').onclick = () => { i++; show(); };
     $('#vd').onclick = () => { d.close(); go('tag-' + p.date); };
     $('#vs').onclick = async () => { p.star = !p.star; try { await S.putPhoto(p); } catch { p.star = !p.star; toast('Konnte nicht gespeichert werden'); } $('#vs').setAttribute('aria-pressed', p.star); };
@@ -725,7 +763,7 @@ async function pdf() {
   try {
     busy('Dein Erinnerungsbuch wird gestaltet.');
     const { makeBook } = await import('./book.js');
-    const b = await makeBook({ entries: new Map(past().map((e) => [e.date, e])), photos: pickPhotos(), full: S.fullPhoto, color: colorOf(settings.color).light, off: settings.off || [], onStep: (n) => { $('#bt').textContent = `Seite ${n}`; } });
+    const b = await makeBook({ entries: new Map(past().map((e) => [e.date, e])), photos: pickPhotos(), week: photoList((p) => kindOf(p) === 'week'), full: S.fullPhoto, color: colorOf(settings.color).light, off: settings.off || [], onStep: (n) => { $('#bt').textContent = `Seite ${n}`; } });
     await handOver(b, 'Mein-2027.pdf', `Dein Erinnerungsbuch ist ${C.de(b.size / 1e6)} MB groß.`);
   } catch (e) { $('#dlg').close(); ask('PDF nicht möglich', e.message, 'OK', null); }
 }

@@ -121,7 +121,7 @@ export function tidy(d) {
   if (e.head.has !== true) Object.assign(e.head, { level: null, h: null, m: null, types: [], note: '' });
   e.cycle.note = e.cycle.note.trim(); if (e.cycle.has !== true) e.cycle.flow = null;
   for (const g of ['yt', 'tw', 'series', 'film', 'audio', 'sport', 'friends', 'spend']) {
-    for (const x of e[g].list) { x.who = x.who.trim().replace(/\s+/g, ' '); if (x.done === false) x.stars = null; if (x.with) x.with = people(x.with).join(', '); }
+    for (const x of e[g].list) { x.who = x.who.trim().replace(/\s+/g, ' '); if (x.with) x.with = people(x.with).join(', '); }
     e[g].list = e[g].has ? e[g].list.filter((x) => x.who || [x.n, x.h, x.m, x.stars, x.cents].some((v) => v != null) || x.done || x.acts?.length || x.with) : [];
   }
   e.todo.list = e.todo.list.map((x) => ({ ...x, who: x.who.trim() })).filter((x) => x.who);
@@ -219,7 +219,7 @@ function watchStats(L, g, val, nameless = 'Ohne Kanal') {
   let sum = 0;
   for (const e of yes) for (const x of e[g].list) {
     const name = x.who || nameless, k = name.toLocaleLowerCase('de'), v = val(x), o = by.get(k) || { total: 0, dates: new Set() };
-    o.name = name; o.dates.add(e.date); o.last = e.date; if (x.done) o.done = true; if (x.stars) o.stars = x.stars; if (v !== null) { o.total += v; sum += v; withVal.add(e.date); }
+    o.name = name; o.dates.add(e.date); o.last = e.date; if (x.done) o.done = true; if (g === 'film' && x.stars) o.stars = x.stars; if (v !== null) { o.total += v; sum += v; withVal.add(e.date); }
     by.set(k, o);
   }
   return { n: asked.length, days: asked.length ? yes.length : null, sum: withVal.size ? sum : null, sumN: withVal.size, by: [...by.values()].map(({ name, total, dates, last, done = false, stars = null }) => ({ name, total, days: dates.size, last, done, stars })).sort((a, b) => b.total - a.total || b.days - a.days || a.name.localeCompare(b.name, 'de')) };

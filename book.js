@@ -22,7 +22,7 @@ export function pdfFrom(pages) {
   return new Blob(parts, { type: 'application/pdf' });
 }
 
-export async function makeBook({ entries, photos, full, color, off = [], onStep }) {
+export async function makeBook({ entries, photos, week = [], full, color, off = [], onStep }) {
   const { ink: INK, soft: SOFT, hot: HOT, plum: PLUM } = color;
   await Promise.all([document.fonts.load('600 40px Fredoka'), document.fonts.load('600 40px Nunito')]);
   const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), out = [];
@@ -53,6 +53,7 @@ export async function makeBook({ entries, photos, full, color, off = [], onStep 
   };
   const para = async (t, col = INK, w = 600, z = 34, x = M) => { font(w, z); for (const l of wrap(t, W - x - M)) { await room(z * 1.45); font(w, z); text(l, x, y, col); y += z * 1.45; } };
   const sub = async (t) => { await room(270); y += 28; font(600, 42, 'Fredoka'); text(t, M, y, HOT); y += 58; };
+  const st = (n) => n && (n === 1 ? '1 Stern' : `${n} Sterne`);
   const base = (n) => `aus ${C.days(n)}`;
   const nums = async (a) => {
     const cw = (W - 2 * M) / Math.min(3, a.length);
@@ -147,7 +148,7 @@ export async function makeBook({ entries, photos, full, color, off = [], onStep 
     const o = s[g]; if (!o.by.length) continue;
     await page(t);
     await nums(g === 'film' ? [[o.sum, 'Filme gesamt', base(o.n)]] : [[o.days, g === 'audio' ? 'Tage gehört' : 'Tage geschaut', base(o.n)], [o.sum === null ? null : g === 'audio' ? C.dur(o.sum) : o.sum, g === 'audio' ? 'Zeit gesamt' : 'Folgen gesamt', base(o.sumN)]]);
-    for (const x of [...o.by].sort((a, b) => (b.stars || 0) - (a.stars || 0))) { await room(90); await para(x.name, INK, 700, 30); await para([x.stars && (x.stars === 1 ? '1 Stern' : `${x.stars} Sterne`), ...info(x)].filter(Boolean).join(', '), SOFT, 600, 26); y += 12; }
+    for (const x of [...o.by].sort((a, b) => (b.stars || 0) - (a.stars || 0))) { await room(90); await para(x.name, INK, 700, 30); await para([st(x.stars), ...info(x)].filter(Boolean).join(', '), SOFT, 600, 26); y += 12; }
   }
   if (s.tops.length) {
     await page('Am meisten gehört');
@@ -166,14 +167,14 @@ export async function makeBook({ entries, photos, full, color, off = [], onStep 
     await page('Videos und Streams der Woche');
     const item = async (date, lines) => { const [a, ...r] = lines.filter(Boolean); await room(110); font(700, 28); text(C.fmtDay(date), M, y, HOT); y += 44; await para(a); for (const l of r) await para(l, SOFT, 600, 27); y += 26; };
     if (s.videos.length) { await sub('YouTube-Videos'); for (const { date, video: v } of s.videos) await item(date, [v.title || 'Ohne Titel', v.channel, v.link]); }
-    if (s.streams.length) { await sub('Twitch-Momente'); for (const { date, stream: t } of s.streams) await item(date, [[t.who, t.topic].filter(Boolean).join(', '), t.moment]); }
+    if (s.streams.length) { await sub('Twitch-Momente'); for (const { date, stream: t } of s.streams) await item(date, [[t.who, t.topic].filter(Boolean).join(', ') || 'Twitch', t.moment]); }
   }
   if (s.recipes.length) { await page('Meine Rezepte'); await moments(s.recipes, 'recipe', ''); }
 
   const slots = [[[M, 210, W - 2 * M, 760], [M, 990, 500, 600], [M + 520, 990, 500, 600]], [[M, 210, 500, 620], [M + 520, 210, 500, 620], [M, 850, W - 2 * M, 740]]];
-  for (let i = 0; i < photos.length; i += 3) {
-    await page('Fotos');
-    for (const [j, p] of photos.slice(i, i + 3).entries()) {
+  for (const [title, list] of [['Fotos', photos], ['Lieblingsbilder der Woche', week]]) for (let i = 0; i < list.length; i += 3) {
+    await page(title);
+    for (const [j, p] of list.slice(i, i + 3).entries()) {
       const buf = await full(p.id); if (!buf) continue;
       const u = URL.createObjectURL(new Blob([buf], { type: 'image/jpeg' })), im = new Image(); im.src = u;
       try {

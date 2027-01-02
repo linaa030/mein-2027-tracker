@@ -90,7 +90,7 @@ export async function readZip(file) {
   let data; try { data = JSON.parse(new TextDecoder().decode(await read('daten.json'))); } catch (e) { throw e.message.startsWith('Die Sich') ? e : bad(); }
   if (data.app !== 'Mein 2027 Tracker' || !Array.isArray(data.entries) || !Array.isArray(data.photos)) throw bad();
   const entries = [...new Map(data.entries.filter((e) => isDay(e?.date)).map((e) => [e.date, normalize(e, e.date)])).values()];
-  const photos = data.photos.filter((p) => isDay(p?.date) && /^[\w-]{1,64}$/.test(p.id)).map((p) => ({ id: p.id, date: p.date, star: p.star === true, kind: ['food', 'selfcare'].includes(p.kind) ? p.kind : 'family', w: +p.w || 1, h: +p.h || 1, added: +p.added || 0 }));
+  const photos = data.photos.filter((p) => isDay(p?.date) && /^[\w-]{1,64}$/.test(p.id)).map((p) => ({ id: p.id, date: p.date, star: p.star === true, kind: ['food', 'selfcare', 'week'].includes(p.kind) ? p.kind : 'family', w: +p.w || 1, h: +p.h || 1, added: +p.added || 0 }));
   for (const p of photos) { await read(`fotos/${p.date}_${p.id}.jpg`); await read(`vorschau/${p.id}.jpg`); }
   const birthdays = (Array.isArray(data.birthdays) ? data.birthdays : []).map(birthday).filter((b) => /^[\w-]{1,64}$/.test(b.id));
   return { entries, photos, birthdays, read };
