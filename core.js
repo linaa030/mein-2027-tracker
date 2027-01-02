@@ -42,6 +42,8 @@ export const MOODS = [
 ];
 export const moodById = Object.fromEntries(MOODS.map((m) => [m.id, m]));
 export const MEALS = ['Selbst gekocht', 'Bestellt', 'Auswärts gegessen'];
+export const FLOWS = ['Schmier', 'Leicht', 'Mittel', 'Stark'];
+export const SYMPTOMS = ['Krämpfe', 'Rückenschmerzen', 'Blähungen', 'Brustspannen', 'Heißhunger', 'Pickel', 'Gereizt', 'Erschöpft'];
 export const PAINS = ['Migräne', 'Druck', 'Stechen', 'Spannung'];
 
 /* ---------- Einträge ---------- */
@@ -53,7 +55,7 @@ const num = (v, lo, hi) => (typeof v === 'number' && isFinite(v) && v >= lo && v
 const watched = (o, item) => ({ has: typeof o?.has === 'boolean' ? o.has : null, list: Array.isArray(o?.list) ? o.list.map((x) => ({ who: str(x?.who), ...item(x) })) : [] });
 /** Bringt jeden Eintrag (neu, geladen oder importiert) in eine gültige Form. Fehlendes bleibt null. */
 export function normalize(e, date) {
-  const h = e?.head || {}, n = e?.nap || {}, w = e?.weather || {}, sl = e?.sleep || {}, so = e?.song || {}, qu = e?.quote || {}, vi = e?.video || {}, st = e?.stream || {};
+  const h = e?.head || {}, n = e?.nap || {}, w = e?.weather || {}, sl = e?.sleep || {}, so = e?.song || {}, qu = e?.quote || {}, vi = e?.video || {}, st = e?.stream || {}, cy = e?.cycle || {};
   // Frühere Fassungen: Schlafqualität ging von 1 bis 5 (q), Family hatte ein zweites Feld, „Oski Memories“ und „Jan & Me“ gehören jetzt zu Family.
   const old = typeof e?.family !== 'string';
   return {
@@ -76,6 +78,7 @@ export function normalize(e, date) {
     nap: { none: n.none === true, h: int(n.h, 0, 5), m: int(n.m, 0, 59) },
     family: (old ? [str(e?.oski), str(e?.jan)] : [e.family, str(e?.familyBest)]).filter(Boolean).join('\n'),
     familyStar: e?.familyStar === true || (old && (e?.oskiStar === true || e?.janStar === true)),
+    cycle: { has: typeof cy.has === 'boolean' ? cy.has : null, flow: int(cy.flow, 0, 3), sym: Array.isArray(cy.sym) ? SYMPTOMS.filter((t) => cy.sym.includes(t)) : [], note: str(cy.note) },
     yt: watched(e?.yt, (x) => ({ n: int(x?.n, 0, 99) })),
     tw: watched(e?.tw, (x) => ({ h: int(x?.h, 0, 24), m: int(x?.m, 0, 59) })),
     // Wochenrückblick, gehört immer zum Sonntag; favday: 0 = Montag bis 6 = Sonntag
@@ -94,6 +97,7 @@ export function tidy(d) {
   for (const g of ['song', 'quote', 'video', 'stream']) for (const f in e[g]) e[g][f] = e[g][f].trim();
   e.head.note = e.head.note.trim(); e.weather.desc = e.weather.desc.trim();
   if (e.head.has !== true) Object.assign(e.head, { level: null, h: null, m: null, types: [], note: '' });
+  e.cycle.note = e.cycle.note.trim(); if (e.cycle.has !== true) e.cycle.flow = null;
   for (const g of ['yt', 'tw']) {
     for (const x of e[g].list) x.who = x.who.trim().replace(/\s+/g, ' ');
     e[g].list = e[g].has ? e[g].list.filter((x) => x.who || (g === 'yt' ? x.n !== null : x.h !== null || x.m !== null)) : [];
@@ -107,7 +111,7 @@ export const filled = {
   sleep: (e) => e.sleep.h !== null || e.sleep.m !== null || e.sleep.q10 !== null, water: (e) => e.water !== null,
   head: (e) => e.head.has !== null, selfcare: (e) => !!e.selfcare, meal: (e) => !!(e.meal || e.mealHow || e.recipe),
   weather: (e) => e.weather.temp !== null || !!e.weather.desc,
-  nap: (e) => e.nap.none || e.nap.h !== null || e.nap.m !== null, family: (e) => !!e.family, yt: (e) => e.yt.has !== null, tw: (e) => e.tw.has !== null,
+  nap: (e) => e.nap.none || e.nap.h !== null || e.nap.m !== null, family: (e) => !!e.family, yt: (e) => e.yt.has !== null, cycle: (e) => e.cycle.has !== null || e.cycle.sym.length > 0 || !!e.cycle.note, tw: (e) => e.tw.has !== null,
   song: (e) => Object.values(e.song).some(Boolean), favday: (e) => e.favday !== null, quote: (e) => Object.values(e.quote).some(Boolean),
   video: (e) => Object.values(e.video).some(Boolean), stream: (e) => Object.values(e.stream).some(Boolean),
 };
@@ -141,6 +145,32 @@ export function tally(list) {
   }
   return [...m.values()].sort((a, b) => b.count - a.count || a.text.localeCompare(b.text, 'de'));
 }
+/* ---------- Zyklus ---------- */
+const DAY = 864e5, ms = (k) => Date.parse(k + 'T00:00:00Z');
+/** Rechnet auch über die Jahresgrenzen hinaus. */
+export const addDays = (k, n) => new Date(ms(k) + n * DAY).toISOString().slice(0, 10);
+export const gap = (a, b) => Math.round((ms(b) - ms(a)) / DAY);
+/**
+ * Perioden, Zykluslängen und Schätzung. list: Einträge bis heute; start/len: einmalige Angaben aus den Einstellungen.
+ * Bis zu zwei Tage ohne Periode unterbrechen sie nicht. Reine Schmierblutung ist kein Beginn.
+ */
+export function cycles(list, { start, len } = {}, now = today()) {
+  const P = [];
+  for (const e of list.filter((x) => x.cycle.has).sort((a, b) => (a.date < b.date ? -1 : 1))) {
+    const p = P.at(-1), real = e.cycle.flow !== 0;
+    if (p && gap(p.last, e.date) <= 3) { p.last = e.date; if (real) { p.start ??= e.date; } } else P.push({ start: real ? e.date : null, last: e.date });
+  }
+  const periods = P.filter((p) => p.start).map((p) => ({ start: p.start, days: gap(p.start, p.last) + 1, open: gap(p.last, now) < 2 }));
+  if (start && start <= now && !periods.some((p) => Math.abs(gap(p.start, start)) < 10)) { periods.push({ start, days: null, open: false }); periods.sort((a, b) => (a.start < b.start ? -1 : 1)); }
+  periods.forEach((p, i) => { p.cycle = periods[i + 1] ? gap(p.start, periods[i + 1].start) : null; });
+  // Sehr kurze oder lange Abstände sind meist fehlende Einträge und zählen nicht in den Durchschnitt.
+  const L = periods.map((p) => p.cycle).filter((n) => n >= 15 && n <= 60), D = periods.filter((p) => p.days && !p.open).map((p) => p.days);
+  const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null), last = periods.at(-1), per = mean(D);
+  const each = L.length ? Math.round(mean(L.slice(-6))) : len || null, next = last && each ? addDays(last.start, each) : null;
+  return { periods, len: mean(L), lenN: L.length, min: Math.min(...L), max: Math.max(...L), dur: per, durN: D.length, next, nextDays: Math.max(1, Math.round(per || 1)) };
+}
+/** Der wievielte Zyklustag ist k? */
+export function cycleDay(c, k) { const p = c.periods.filter((x) => x.start <= k).at(-1), n = p ? gap(p.start, k) + 1 : null; return n && n <= 60 ? n : null; }
 /** Wie viel von wem: Summe und Tage je Kanal, meiste zuerst. Zeilen ohne Zahl zählen nur als Tag. */
 function watchStats(L, g, val) {
   const asked = L.filter((e) => e[g].has !== null), yes = asked.filter((e) => e[g].has), by = new Map(), withVal = new Set();

@@ -11,6 +11,7 @@ const PREVIEW = !!window.claude || window.top !== window.self;
 const TRACKERS = [
   { id: 'mood', name: 'Stimmung' }, { id: 'sleep', name: 'Schlaf' },
   { id: 'poop', name: 'Kacki' }, { id: 'head', name: 'Kopfschmerzen' },
+  { id: 'cycle', name: 'Zyklus' },
   { id: 'water', name: 'Trinken' }, { id: 'meal', name: 'Essen' },
   { id: 'nap', name: 'Oskar Nap' }, { id: 'selfcare', name: 'Me Time' },
   { id: 'family', name: 'Family Time' }, { id: 'weather', name: 'Wetter' },
@@ -142,6 +143,15 @@ Object.assign(SEC, {
   yt: watch('yt', 'YouTube', (p, x) => `<label class="f">Wie viele Videos?</label>${stepper(p + '.n', x.n, 'Videos', '', false, 99)}`),
   tw: watch('tw', 'Twitch', (p, x) => duration(p, x, 24)),
 });
+/** Zyklus bis heute; der offene Tag zählt mit dem, was gerade auf dem Bildschirm steht. */
+const myCycle = () => { const l = past().filter((e) => e.date !== draft?.date); if (draft && draft.date <= C.today()) l.push(draft); return C.cycles(l, { start: settings.cycleStart, len: settings.cycleLen }); };
+const DROP = '<svg viewBox="0 0 24 24"><path d="M12 2s7 8 7 13a7 7 0 0 1-14 0c0-5 7-13 7-13z"/></svg>';
+SEC.cycle = (d) => {
+  const y = d.cycle, n = C.cycleDay(myCycle(), d.date);
+  return `${n ? `<p class="soft zt">Zyklustag ${n}</p>` : ''}<label class="f">Hast du deine Periode?</label><div class="opts two" role="radiogroup" aria-label="Periode">${opt('data-per="0"', y.has === false, 'Nein')}${opt('data-per="1"', y.has === true, 'Ja')}</div>`
+    + (y.has ? `<label class="f">Wie stark?</label><div class="flow" role="radiogroup" aria-label="Stärke der Periode">${C.FLOWS.map((t, i) => `<button role="radio" aria-checked="${y.flow === i}" data-flow="${i}"${i ? '' : ' aria-label="Schmierblutung"'}><span>${DROP.repeat(i || 1)}</span>${t}</button>`).join('')}</div>` : '')
+    + `<label class="f">Beschwerden</label><div class="chips">${C.SYMPTOMS.map((t) => `<button role="checkbox" aria-checked="${y.sym.includes(t)}" data-sym="${t}">${t}</button>`).join('')}</div><label class="f" for="t-cycle.note">Notiz</label>${area('cycle.note', y.note, 'Notiz zum Zyklus')}`;
+};
 const starField = { family: 'familyStar' };
 const secInner = (t) => `<h2>${esc(t.name)}${starField[t.id] ? starBtn(t.id, draft[starField[t.id]]) : ''}</h2>${SEC[t.id](draft)}`;
 const section = (t) => `<section id="s-${t.id}">${secInner(t)}</section>`;
@@ -244,6 +254,25 @@ const watchCard = (title, o, label, fmt, each = fmt) => {
   return card(title, `<div class="nums">${num('Tage geschaut', o.days, on(o.n))}${num(label, o.sum === null ? null : fmt(o.sum), on(o.sumN))}</div>` + (o.by.length ? `<div class="ch"><h3>Nach Kanal</h3>${bars(o.by.slice(0, 8))}${o.by.length > 8 ? `<details><summary>Weitere Kanäle (${o.by.length - 8})</summary>${bars(o.by.slice(8))}</details>` : ''}</div>` : ''));
 };
 const watchCards = (s) => watchCard('YouTube', s.yt, 'Videos gesamt', String, videosTxt) + watchCard('Twitch', s.tw, 'Zeit gesamt', C.dur);
+const NOTICE = '<p class="msg">Die Vorhersage ist nur eine Schätzung und nicht zum Verhüten geeignet.</p>';
+const daysTxt = (n) => (n === 1 ? '1 Tag' : `${n} Tage`);
+const fmtAny = (k) => `${+k.slice(8)}. ${C.MONTHS[C.monthOf(k) - 1]}`;
+const symptoms = (l) => { const t = C.tally(l.flatMap((e) => e.cycle.sym)); return t.length ? `<div class="ch"><h3>Häufigste Beschwerden</h3>${hbars(t.slice(0, 8).map((x) => ({ name: x.text, count: x.count, txt: daysTxt(x.count) })), t[0].count)}</div>` : ''; };
+const nextBox = (c) => { if (!c.next) return ''; const g = C.gap(C.today(), c.next); return num('Nächste Periode etwa', fmtAny(c.next), g > 1 ? `in ${g} Tagen` : g === 1 ? 'morgen' : g === 0 ? 'heute' : `seit ${-g === 1 ? '1 Tag' : -g + ' Tagen'} erwartet`); };
+function cycleMonth(m, ks, list) {
+  const c = myCycle(), now = C.today(), day = C.cycleDay(c, now), mine = list.filter(C.filled.cycle);
+  if (!c.periods.length && !mine.length) return card('Zyklus', `${none()}<a class="link" href="#mehr">Letzte Periode eintragen${icon('right')}</a>`);
+  const soon = new Set(c.next ? Array.from({ length: c.nextDays }, (_, i) => C.addDays(c.next, i)).filter((k) => k > now) : []);
+  const cellOf = (k, i) => { const e = k <= now && entries.get(k), on = e && e.cycle.has, s = soon.has(k); return `<button data-go="tag-${k}" ${k > C.latest() ? 'disabled' : ''} class="${k === now ? 'now ' : ''}${on ? (e.cycle.flow === 0 ? 'spot' : 'per') : s ? 'soon' : ''}" aria-label="${C.fmtDay(k)}${on ? ': Periode' : s ? ': Periode vermutlich' : ''}">${i + 1}</button>`; };
+  const asked = mine.filter((e) => e.cycle.has !== null), notes = mine.filter((e) => e.cycle.note), head = m === C.monthOf(now) ? (day ? num('Zyklustag heute', day, '') : '') + nextBox(c) : num('Periodentage', asked.length ? asked.filter((e) => e.cycle.has).length : null, on(asked.length));
+  return card('Zyklus', `${head ? `<div class="nums" style="margin-bottom:18px">${head}</div>` : ''}<div class="pix cyc">${['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map((d) => `<span>${d}</span>`).join('')}${'<span></span>'.repeat((C.weekday(ks[0]) + 6) % 7)}${ks.map(cellOf).join('')}</div><div class="key"><span><i class="per"></i>Periode</span><span><i class="spot"></i>Schmierblutung</span><span><i class="soon"></i>Vermutlich</span></div>${symptoms(mine)}${notes.length ? `<div class="ch"><h3>Notizen</h3>${more(notes.map((e) => `<li>${dlink(e.date)}<span class="t">${esc(e.cycle.note)}</span></li>`), 5, 'Weitere Notizen')}</div>` : ''}${c.next ? NOTICE : ''}`);
+}
+function cycleYear() {
+  const c = myCycle(), l = past().filter(C.filled.cycle);
+  if (!c.periods.length && !l.length) return card('Zyklus', none());
+  const r = (n) => (n === null ? null : `${C.de(n)} Tage`.replace(/^1 Tage/, '1 Tag'));
+  return card('Zyklus', `<div class="nums">${num('Ø Zykluslänge', r(c.len), c.lenN ? (c.lenN === 1 ? 'aus 1 Zyklus' : `aus ${c.lenN} Zyklen, ${c.min === c.max ? c.min : `${c.min} bis ${c.max}`} Tage`) : 'aus 0 Zyklen')}${num('Ø Periode', r(c.dur), c.durN === 1 ? 'aus 1 Periode' : `aus ${c.durN} Perioden`)}</div>${symptoms(l)}${c.periods.length ? `<div class="ch"><h3>Deine Perioden</h3>${more([...c.periods].reverse().map((p) => `<li>${C.isDay(p.start) ? dlink(p.start) : `<span class="d">${C.fmtShort(p.start)}</span>`}<span class="t">${p.days ? daysTxt(p.days) + (p.open ? ' bisher' : '') : 'Beginn'}</span><span class="soft">Zyklus ${p.cycle ? daysTxt(p.cycle) : 'läuft'}</span></li>`), 6, 'Weitere Perioden')}</div>` : ''}`);
+}
 const weeks = (n) => (n === 1 ? 'aus 1 Woche' : `aus ${n} Wochen`);
 const join = (...a) => a.filter(Boolean).map(esc).join(', ');
 const songLi = ({ date, song: s }) => `<li>${dlink(date)}<span class="t">${esc(s.title || 'Ohne Titel')}${s.artist || s.year ? `<em>${join(s.artist, s.year)}</em>` : ''}</span></li>`;
@@ -268,6 +297,7 @@ function month(m) {
   ${m > 1 ? `<div class="card" style="padding-block:8px"><button class="tog" role="switch" aria-checked="${compare}" data-act="compare">Mit ${C.MONTHS[m - 2]} vergleichen<i></i></button></div>` : ''}
   ${card('Schlaf', N.sleep + (s.sleep.durN ? daily('Dauer je Tag', ks, ax, (e) => C.minutes(e.sleep), C.dur, '#6F8CEB') : ''))}
   ${card('Kacki', N.poop)}${card('Kopfschmerzen', N.head)}
+  ${cycleMonth(m, ks, list)}
   ${card('Trinken', N.water + (s.water.n ? daily('Menge je Tag', ks, ax, (e) => e.water, C.liter, '#2A9BD0') : ''))}
   ${card('Essen', N.meal + (s.meal.n ? `<div style="height:14px"></div>` + more(s.meal.list.map((e) => `<li>${dlink(e.date)}<span class="t">${esc(e.meal || e.mealHow || 'Rezept')}${e.meal && e.mealHow ? `<em>${e.mealHow}</em>` : ''}</span></li>`), 7, 'Weitere Mahlzeiten') : ''))}
   ${s.recipes.length ? card('Rezepte', `<ul class="l">${s.recipes.map(recipe).join('')}</ul>`) : ''}
@@ -286,6 +316,7 @@ function year() {
   ${card('Schlaf', N.sleep + (s.sleep.durN ? columns('Ø Dauer je Monat in Stunden', ms.map((o, i) => ({ ax: ini[i], lab: o.s.sleep.dur ? C.de(o.s.sleep.dur / 60) : '', tip: `${o.n}: ${o.s.sleep.dur ? `${C.dur(o.s.sleep.dur)} (${on(o.s.sleep.durN)})` : 'nicht erfasst'}`, parts: o.s.sleep.dur ? [{ v: o.s.sleep.dur, color: '#6F8CEB' }] : [] }))) : ''))}
   ${card('Kopfschmerzen', N.head + (s.head.n ? columns('Kopfschmerztage je Monat', ms.map((o, i) => ({ ax: ini[i], lab: o.s.head.days ?? '', tip: `${o.n}: ${o.s.head.days === null ? 'nicht erfasst' : `${o.s.head.days} ${on(o.s.head.n)}`}`, parts: o.s.head.days ? [{ v: o.s.head.days, color: '#E5701A' }] : [] }))) : ''))}
   ${card('Kacki', N.poop)}
+  ${cycleYear()}
   ${card('Trinken', N.water + (s.water.sum ? columns('Ø Liter am Tag je Monat', ms.map((o, i) => ({ ax: ini[i], lab: o.s.water.avg === null ? '' : C.de(o.s.water.avg / 1000), tip: `${o.n}: ${o.s.water.avg === null ? 'nicht erfasst' : `${C.liter(o.s.water.avg)} (${on(o.s.water.n)})`}`, parts: o.s.water.avg ? [{ v: o.s.water.avg, color: '#2A9BD0' }] : [] }))) : ''))}
   ${card('Me Time', careList(s))}${card('Family Time', highlights(s.family, 'family'))}${watchCards(s)}${weekly(s, true)}
   ${card('Fotocollage', pics.length ? mosaic(pics) + `<a class="link" href="#collage">Alle Fotos ansehen${icon('right')}</a>` : none('Noch keine Fotos.'))}
@@ -303,6 +334,7 @@ function more_() {
   const th = settings.theme || 'auto';
   return `<header class="bar">${nav('start', 'left', 'Zur Startseite')}<h1>Einstellungen</h1><i></i></header><div class="card">
   <section><h2>Tägliche Erinnerung</h2><p class="soft" style="margin-bottom:12px">Trägt bis 31. Dezember jeden Tag einen Termin mit Hinweis in deinen Kalender ein.</p><div class="row"><input type="time" id="remind" value="${esc(settings.remind || '20:30')}" aria-label="Uhrzeit"><button class="go" data-act="ics">In den Kalender</button></div><p class="msg">Zum Ändern den alten Termin im Kalender löschen und neu eintragen.</p></section>
+  <section id="zyk"><h2>Zyklus</h2><p class="soft">Damit die Vorhersage gleich losgehen kann. Später rechnet die App mit deinen eigenen Einträgen.</p><label class="f" for="cstart">Beginn der letzten Periode</label><input class="txt" type="date" id="cstart" min="2026-10-01" max="${C.today()}" value="${esc(settings.cycleStart || '')}"><label class="f" for="clen">Ungefähre Zykluslänge in Tagen</label><input class="txt" id="clen" inputmode="numeric" maxlength="2" autocomplete="off" value="${settings.cycleLen || ''}">${NOTICE}</section>
   <section><h2>Sicherung</h2><p class="soft" style="margin-bottom:12px">Alle Daten und Fotos in einer Datei. ${settings.backup ? `Zuletzt am ${new Date(settings.backup).toLocaleDateString('de-DE')}.` : 'Noch keine Sicherung erstellt.'}</p><div class="row"><button class="go" data-act="backup">Sichern</button><button class="go alt" data-act="restore">Wiederherstellen</button></div><p class="msg">Wird die App vom Home-Bildschirm gelöscht, sind auch die Daten weg. Sichere regelmäßig.</p></section>
   <section><h2>Farbe</h2><div class="cols12" role="radiogroup" aria-label="Farbe">${COLORS.map((c) => `<button role="radio" aria-checked="${colorOf(settings.color) === c}" data-color="${c.id}"><i style="background:${c.light.plum};--c:${c.light.btn === c.light.plum ? c.light.plum2 : c.light.btn}"></i>${c.name}</button>`).join('')}</div></section>
   <section><h2>Darstellung</h2><div class="seg" role="radiogroup" aria-label="Darstellung">${[['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([v, l]) => `<button role="radio" aria-checked="${th === v}" data-theme-set="${v}">${l}</button>`).join('')}</div></section>
@@ -367,6 +399,8 @@ function setTemp(text) {
 document.addEventListener('change', (ev) => {
   const e = ev.target;
   if (e.id === 'jump' && C.isDay(e.value) && e.value <= C.latest()) { const px = e.dataset.prefix, d = isWeekly(px.split('-')[1]) ? C.sundayFor(e.value, C.latest()) : e.value; if (d) go(px + d); }
+  if (e.id === 'cstart') { if (e.value && (e.value < '2026-10-01' || e.value > C.today())) { e.value = settings.cycleStart || ''; return toast('Bitte ein Datum bis heute wählen'); } settings.cycleStart = e.value || null; saveSettings(); toast('Gemerkt'); }
+  if (e.id === 'clen') { const n = +e.value; if (e.value.trim() && !(Number.isInteger(n) && n >= 15 && n <= 60)) { e.value = settings.cycleLen || ''; return toast('Bitte eine Zahl von 15 bis 60 eingeben'); } settings.cycleLen = n || null; saveSettings(); toast('Gemerkt'); }
   if (e.id === 'remind') { settings.remind = e.value; saveSettings(); }
   if (e.id === 'pick') { addPhotos([...e.files]); e.value = ''; }
   if (e.id === 'restore') { const f = e.files[0]; e.value = ''; if (f) restore(f); }
@@ -392,6 +426,9 @@ document.addEventListener('click', async (ev) => {
     if (d.has) { const v = d.has === '1'; put('head.has', draft.head.has === v ? null : v); return redraw('head'); }
     if (d.q) { put('sleep.q10', draft.sleep.q10 === +d.q ? null : +d.q); return redraw('sleep'); }
     if (d.fav) { put('favday', draft.favday === +d.fav ? null : +d.fav); return redraw('favday'); }
+    if (d.per) { const v = d.per === '1'; put('cycle.has', draft.cycle.has === v ? null : v); return redraw('cycle'); }
+    if (d.flow) { put('cycle.flow', draft.cycle.flow === +d.flow ? null : +d.flow); return redraw('cycle'); }
+    if (d.sym) { const l = draft.cycle.sym; put('cycle.sym', l.includes(d.sym) ? l.filter((x) => x !== d.sym) : [...l, d.sym]); return redraw('cycle'); }
     if (d.seen) { const [g, v] = d.seen.split(':'), on = v === '1'; put(g + '.has', draft[g].has === on ? null : on); return redraw(g); }
     if (d.more) { draft[d.more].list.push(blank(d.more)); redraw(d.more); return $(`[id="t-${d.more}.list.${draft[d.more].list.length - 1}.who"]`).focus(); }
     if (d.drop) { const [g, i] = d.drop.split(':'); draft[g].list.splice(+i, 1); dirty = true; return redraw(g); }
