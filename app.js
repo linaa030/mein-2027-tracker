@@ -432,7 +432,7 @@ function collage() {
 }
 /** Tracker ein- und ausblenden und sortieren. */
 function trackerList() {
-  const row = (t, i, l) => { const on = !isOff(t.id); return `<li data-id="${t.id}" class="${on ? '' : 'off'}"><span class="grip" aria-hidden="true">${icon('grip')}</span><span class="n">${esc(t.name)}</span><button data-move="${t.id}:-1" aria-label="${esc(t.name)} nach oben" ${i ? '' : 'disabled'}>${icon('up')}</button><button data-move="${t.id}:1" aria-label="${esc(t.name)} nach unten" ${i < l.length - 1 ? '' : 'disabled'}>${icon('down')}</button><button class="tog" role="switch" aria-checked="${on}" data-show="${t.id}" aria-label="${esc(t.name)} anzeigen"><i></i></button></li>`; };
+  const row = (t, i, l) => { const on = !isOff(t.id); return `<li data-id="${t.id}" class="${on ? '' : 'off'}"><span class="grip" aria-hidden="true">${icon('grip')}</span><span class="n">${esc(t.name)}${isNew(t.id) ? '<em class="neu">Neu</em>' : ''}</span><button data-move="${t.id}:-1" aria-label="${esc(t.name)} nach oben" ${i ? '' : 'disabled'}>${icon('up')}</button><button data-move="${t.id}:1" aria-label="${esc(t.name)} nach unten" ${i < l.length - 1 ? '' : 'disabled'}>${icon('down')}</button><button class="tog" role="switch" aria-checked="${on}" data-show="${t.id}" aria-label="${esc(t.name)} anzeigen"><i></i></button></li>`; };
   return `<header class="bar">${nav(listBack, 'left', 'Zurück')}<h1>Tracker anpassen</h1><i></i></header>
   ${[['Jeden Tag', TRACKERS], ['Sonntags', WEEKLY]].map(([h, l]) => card(h, `<ul class="sort">${arranged(l).map(row).join('')}</ul>`)).join('')}
   <p class="soft" style="margin:0 4px 6px">Ausgeschaltete Tracker sind nur versteckt. Deine Einträge bleiben gespeichert und sind beim Einschalten wieder da.</p>${settings.order || settings.off?.length ? '<button class="link" style="margin-left:4px" data-act="resetlist">Auf Anfang zurücksetzen</button>' : ''}`;
@@ -463,7 +463,7 @@ function more_() {
   <section><h2>Sicherung</h2><p class="soft" style="margin-bottom:12px">Alle Daten und Fotos in einer Datei. ${settings.backup ? `Zuletzt am ${new Date(settings.backup).toLocaleDateString('de-DE')}.` : 'Noch keine Sicherung erstellt.'}</p><div class="row"><button class="go" data-act="backup">Sichern</button><button class="go alt" data-act="restore">Wiederherstellen</button></div><p class="msg">Wird die App vom Home-Bildschirm gelöscht, sind auch die Daten weg. Sichere regelmäßig.</p></section>
   <section><h2>Farbe</h2><div class="cols12" role="radiogroup" aria-label="Farbe">${COLORS.map((c) => `<button role="radio" aria-checked="${colorOf(settings.color) === c}" data-color="${c.id}"><i style="background:${c.light.plum};--c:${c.light.btn === c.light.plum ? c.light.plum2 : c.light.btn}"></i>${c.name}</button>`).join('')}</div></section>
   <section><h2>Darstellung</h2><div class="seg" role="radiogroup" aria-label="Darstellung">${[['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([v, l]) => `<button role="radio" aria-checked="${th === v}" data-theme-set="${v}">${l}</button>`).join('')}</div></section>
-  <section><h2>Version</h2><p class="soft" id="ver">–</p></section></div>`;
+  <section><h2>Version</h2><p class="soft" id="ver">–</p><button class="link" data-act="news">Was ist neu?</button></section></div>`;
 }
 
 /* ---------- Navigation ---------- */
@@ -595,6 +595,7 @@ document.addEventListener('click', async (ev) => {
       if (day > 31 || leap) return toast('Diesen Tag gibt es nicht'); if (y && !newB.y) return toast('Bitte das Jahr prüfen');
       settings.birthdays = [...(settings.birthdays || []), C.birthday({ ...newB, name: newB.name.trim(), id: crypto.randomUUID() })]; newB = C.birthday({}); saveSettings(); route(); toast('Geburtstag eingetragen');
     },
+    news,
     resetlist: async () => { if (!await ask('Zurücksetzen?', 'Alle Tracker sind wieder zu sehen und stehen in der ursprünglichen Reihenfolge.', 'Zurücksetzen')) return; delete settings.order; delete settings.off; redrawList(); },
     compare: () => { compare = !compare; const y = scrollY; route(); scrollTo(0, y); },
     restore: () => $('#restore').click(), backup, pdf, ics,
@@ -695,10 +696,20 @@ function theme() { const t = settings.theme; if (t === 'light' || t === 'dark') 
   const c = colorOf(settings.color), v = cssVars(c); document.documentElement.style.cssText = v; $('meta[name=theme-color]').content = c.light.strip;
   try { localStorage.setItem('farbe', v); } catch { /* nur für den ersten Moment beim Öffnen */ } }
 /** Nur beim allerersten Öffnen ohne irgendwelche Daten; wer die App schon benutzt, behält alles wie es ist. */
+/** Hinweis „Neu in der App“: erscheint je Gerät einmal. Bei Neuem `id` erhöhen und `items` ersetzen. */
+const NEWS = { id: 1, items: [['sport', 'Bewegung', 'Was du gemacht hast und wie lange'], ['friends', 'Freunde', 'Mit wem du unterwegs warst und was ihr gemacht habt'], ['spend', 'Ausgaben', 'Wofür du Geld ausgibst und wie viel im Monat'], ['stress', 'Stresslevel', 'Wie gestresst du warst, von 1 bis 10']], foot: 'Bewegung ist schon eingeschaltet. Die anderen drei kannst du dir selbst einschalten, wenn du magst.' };
+async function news() {
+  const r = ask('Neu in der App', '', 'Ansehen', 'Später');
+  $('#dlg p').outerHTML = `<ul class="news">${NEWS.items.map(([id, t, x]) => `<li><span class="ic">${icon(id)}</span><span><b>${esc(t)}</b>${esc(x)}</span></li>`).join('')}</ul><p>${esc(NEWS.foot)}</p>`;
+  if (settings.news !== NEWS.id || !settings.badge) { settings.news = settings.badge = NEWS.id; saveSettings(); }
+  if (await r) location.hash = '#liste';
+}
+const isNew = (id) => settings.badge === NEWS.id && isOff(id) && NEWS.items.some((x) => x[0] === id);
 function firstStart() {
   const neu = OPTIONAL.filter((id) => !settings.opt?.includes(id));
   if (settings.start) { if (neu.length) { settings.off = [...new Set([...(settings.off || []), ...neu])]; settings.opt = [...OPTIONAL]; saveSettings(); } return; }
   const fresh = !entries.size && !photos.size && Object.keys(settings).every((k) => k === 'id');
+  if (fresh) settings.news = NEWS.id; // ganz neue Apps: nichts anzukündigen
   settings.start = fresh ? 'neu' : 'alt'; settings.opt = [...OPTIONAL]; if (!fresh) settings.off = [...new Set([...(settings.off || []), ...neu])]; else settings.off = [...TRACKERS, ...WEEKLY].map((t) => t.id).filter((id) => !BASE.includes(id));
   saveSettings();
 }
@@ -707,6 +718,6 @@ async function load() { const a = await S.loadAll(); entries.clear(); photos.cle
   if (PREVIEW) { const n = $('#note'); n.hidden = false; n.textContent = 'Vorschau zum Ausprobieren. Einträge hier sind nicht dauerhaft sicher.'; }
   history.replaceState(null, '', '#start'); // Beim Öffnen erscheint immer die Startseite
   try { await load(); firstStart(); } catch { await ask('Speicher nicht verfügbar', 'Die App kann auf diesem Gerät gerade nichts speichern. Im privaten Modus funktioniert sie nicht.', 'OK', null); }
-  theme(); route();
+  theme(); route(); if (settings.start && (settings.news || 0) < NEWS.id) news();
   if (!PREVIEW) { navigator.storage?.persist?.(); const sw = navigator.serviceWorker; if (sw?.controller) sw.addEventListener('controllerchange', () => { updated = true; if (!draft) location.reload(); }); sw?.register('sw.js', { updateViaCache: 'none' }).then((r) => { swReg = r; }).catch(() => {}); } // neue Fassung sofort zeigen, aber nie beim Eintragen
 })();
