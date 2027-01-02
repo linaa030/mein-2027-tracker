@@ -108,7 +108,7 @@ export async function makeBook({ entries, photos, full, color, off = [], onStep 
   if (s.weather.desc.length) await para(s.weather.desc.slice(0, 6).map((d) => `${d.text} ${d.count}×`).join(', ') + ` (${base(s.weather.descN)})`, SOFT, 600, 28);
   }
   if (on('nap')) {
-  await sub('Oskar Nap'); await nums([[s.nap.avg === null ? null : C.dur(s.nap.avg), 'Ø an Schlaftagen', base(s.nap.slept)], [s.nap.none, 'Tage ohne Schlaf', base(s.nap.n)]]);
+  await sub('Mittagsschläfchen'); await nums([[s.nap.avg === null ? null : C.dur(s.nap.avg), 'Ø an Schlaftagen', base(s.nap.slept)], [s.nap.none, 'Tage ohne Schlaf', base(s.nap.n)]]);
   }
   if (on('poop')) {
   await sub('Kacki'); await nums([[s.poop.sum, 'gesamt', base(s.poop.n)]]);
