@@ -316,7 +316,7 @@ const RECAP = ['mood', 'rating', 'stress', 'selfcare', 'family'];
 /** „Gesundheit“: Name in der Übersicht und der Wert dazu, immer in dieser Reihenfolge. */
 const HEALTH = [['sick', 'Krank', 'sick'], ['head', 'Kopfschmerzen', 'head'], ['cycle', 'Periode', 'period']];
 const HIDS = HEALTH.map((h) => h[0]);
-const GROUPS = [['recap', 'Mein Tag', RECAP], ['health', 'Gesundheit', [...HIDS, 'poop']], ['food', 'Essen und Trinken', ['meal', 'water']], ['rest', 'Schlaf', ['sleep', 'nap']], ['media', 'Medien', MEDIA]];
+const GROUPS = [['recap', 'Mein Tag', RECAP], ['health', 'Gesundheit', [...HIDS, 'poop']], ['rest', 'Schlaf', ['sleep', 'nap']], ['media', 'Medien', MEDIA]];
 const recapBox = (l, name) => `<div class="card"><div class="mh mt"><h2>${name}</h2></div>${l.map((t) => `<section class="trow" id="s-${t.id}">${secInner(t, 'h3')}</section>`).join('')}</div>`;
 /** Der Stresslevel steht immer direkt unter der Tagesbewertung, der Rest in der eigenen Reihenfolge. */
 const stressUp = (l) => { const a = l.findIndex((t) => t.id === 'stress'); if (a < 0 || !l.some((t) => t.id === 'rating')) return; const [x] = l.splice(a, 1); l.splice(l.findIndex((t) => t.id === 'rating') + 1, 0, x); };
