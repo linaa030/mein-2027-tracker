@@ -251,11 +251,11 @@ const songLi = ({ date, song: s }) => `<li>${dlink(date)}<span class="t">${esc(s
 const quoteLi = ({ date, quote: q }) => `<li>${dlink(date)}<span class="t">${q.text ? `„${esc(q.text)}“` : ''}<em>${join(q.who, q.podcast, q.title, q.minute && `Minute ${q.minute}`)}</em></span></li>`;
 const videoLi = ({ date, video: v }) => `<li>${dlink(date)}<span class="t">${esc(v.title || 'Ohne Titel')}${v.channel ? `<em>${esc(v.channel)}</em>` : ''}${v.link ? `<em class="rz">${linked(v.link)}</em>` : ''}</span></li>`;
 const streamLi = ({ date, stream: s }) => `<li>${dlink(date)}<span class="t">${esc(s.who || s.topic || 'Twitch')}${s.who && s.topic ? `<em>${esc(s.topic)}</em>` : ''}${s.moment ? (s.who && s.topic ? '' : '\n') + linked(s.moment) : ''}</span></li>`;
-/** Wochenrückblick; im Monat immer sichtbar, im Jahr nur mit Einträgen. */
+/** Wochenrückblick; Video und Twitch-Moment erscheinen im Jahr nur mit Einträgen. */
 const weekly = (s, yr, empty = (t) => (yr ? '' : card(t, none()))) => (s.tops.length ? card('Am meisten gehört', s.tops.map((t) => `<div class="ch"><h3>${t.name}</h3>${hbars(t.list.slice(0, yr ? 5 : 3), t.list[0].count)}<p class="msg">${weeks(t.n)}</p></div>`).join('')) : '')
-  + (s.songs.length ? card(yr ? 'Songs des Jahres' : 'Songs der Woche', more(s.songs.map(songLi), 12, 'Weitere Songs')) : empty('Songs der Woche'))
-  + (s.fav.n ? card('Lieblingstage', (yr ? hbars(s.fav.by, Math.max(...s.fav.by.map((b) => b.count))) : `<ul class="l">${s.fav.list.map((e) => `<li>${dlink(e.date)}<span class="t">${C.WEEK[e.favday]}</span></li>`).join('')}</ul>`) + `<p class="msg">${weeks(s.fav.n)}</p>`) : empty('Lieblingstage'))
-  + (s.quotes.length ? card('Podcast-Zitate', more(s.quotes.map(quoteLi), 8, 'Weitere Zitate')) : empty('Podcast-Zitate'))
+  + (s.songs.length ? card('Songs der Woche', more(s.songs.map(songLi), 12, 'Weitere Songs')) : card('Songs der Woche', none()))
+  + (s.fav.n ? card('Lieblingstage', (yr ? hbars(s.fav.by, Math.max(...s.fav.by.map((b) => b.count))) : `<ul class="l">${s.fav.list.map((e) => `<li>${dlink(e.date)}<span class="t">${C.WEEK[e.favday]}</span></li>`).join('')}</ul>`) + `<p class="msg">${weeks(s.fav.n)}</p>`) : card('Lieblingstage', none()))
+  + (s.quotes.length ? card('Podcast-Zitate', more(s.quotes.map(quoteLi), 8, 'Weitere Zitate')) : card('Podcast-Zitate', none()))
   + (s.videos.length ? card('YouTube-Videos der Woche', more(s.videos.map(videoLi), 8, 'Weitere Videos')) : empty('YouTube-Videos der Woche'))
   + (s.streams.length ? card('Twitch-Momente der Woche', more(s.streams.map(streamLi), 8, 'Weitere Momente')) : empty('Twitch-Momente der Woche'));
 
