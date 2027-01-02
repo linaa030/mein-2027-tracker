@@ -19,6 +19,13 @@ export const WEEK = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 
 export const isSunday = (k) => weekday(k) === 0;
 /** Letzter Sonntag bis einschließlich t, der zur Woche von k gehört (sonst der davor). */
 export const sundayFor = (k, t) => { const s = shift(k, (7 - weekday(k)) % 7); return s && s <= t ? s : shift(k, -weekday(k)); };
+/** Häufigste Namen; Groß-/Kleinschreibung und Leerzeichen zählen nicht als Unterschied. n = Einträge mit Namen. */
+export const top = (names) => {
+  const m = new Map();
+  for (const raw of names) { const name = raw.trim().replace(/\s+/g, ' '), k = name.toLocaleLowerCase('de'); if (k) m.set(k, { name, count: (m.get(k)?.count || 0) + 1 }); }
+  const list = [...m.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'de'));
+  return { n: list.reduce((s, x) => s + x.count, 0), list };
+};
 export const monthOf = (k) => +k.slice(5, 7);
 export const fmtDay = (k) => `${+k.slice(8)}. ${MONTHS[monthOf(k) - 1]}`;
 export const fmtShort = (k) => `${+k.slice(8)}.${monthOf(k)}.`;
@@ -43,6 +50,8 @@ const int = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : null
 const str = (v) => (typeof v === 'string' ? v : '');
 const num = (v, lo, hi) => (typeof v === 'number' && isFinite(v) && v >= lo && v <= hi ? v : null);
 
+/** YouTube und Twitch: geschaut ja/nein und beliebig viele Kanäle. */
+const watched = (o, item) => ({ has: typeof o?.has === 'boolean' ? o.has : null, list: Array.isArray(o?.list) ? o.list.map((x) => ({ who: str(x?.who), ...item(x) })) : [] });
 /** Bringt jeden Eintrag (neu, geladen oder importiert) in eine gültige Form. Fehlendes bleibt null. */
 export function normalize(e, date) {
   const h = e?.head || {}, n = e?.nap || {}, w = e?.weather || {}, sl = e?.sleep || {}, so = e?.song || {}, qu = e?.quote || {}, vi = e?.video || {}, st = e?.stream || {};
@@ -70,6 +79,8 @@ export function normalize(e, date) {
     nap: { none: n.none === true, h: int(n.h, 0, 5), m: int(n.m, 0, 59) },
     family: (old ? [str(e?.oski), str(e?.jan)] : [e.family, str(e?.familyBest)]).filter(Boolean).join('\n'),
     familyStar: e?.familyStar === true || (old && (e?.oskiStar === true || e?.janStar === true)),
+    yt: watched(e?.yt, (x) => ({ n: int(x?.n, 0, 99) })),
+    tw: watched(e?.tw, (x) => ({ h: int(x?.h, 0, 24), m: int(x?.m, 0, 59) })),
     // Wochenrückblick, gehört immer zum Sonntag; favday: 0 = Montag bis 6 = Sonntag
     song: { title: str(so.title), artist: str(so.artist), year: str(so.year) },
     favday: int(e?.favday, 0, 6),
@@ -86,6 +97,10 @@ export function tidy(d) {
   for (const g of ['song', 'quote', 'video', 'stream']) for (const f in e[g]) e[g][f] = e[g][f].trim();
   e.head.note = e.head.note.trim(); e.weather.desc = e.weather.desc.trim();
   if (e.head.has !== true) Object.assign(e.head, { level: null, h: null, m: null, types: [], note: '' });
+  for (const g of ['yt', 'tw']) {
+    for (const x of e[g].list) x.who = x.who.trim().replace(/\s+/g, ' ');
+    e[g].list = e[g].has ? e[g].list.filter((x) => x.who || (g === 'yt' ? x.n !== null : x.h !== null || x.m !== null)) : [];
+  }
   if (e.nap.none) e.nap.h = e.nap.m = null;
   if (!e.family) e.familyStar = false;
   return e;
@@ -95,7 +110,7 @@ export const filled = {
   sleep: (e) => e.sleep.h !== null || e.sleep.m !== null || e.sleep.q10 !== null, water: (e) => e.water !== null,
   head: (e) => e.head.has !== null, selfcare: (e) => !!e.selfcare, meal: (e) => !!(e.meal || e.mealHow || e.recipe),
   weather: (e) => e.weather.temp !== null || !!e.weather.desc,
-  nap: (e) => e.nap.none || e.nap.h !== null || e.nap.m !== null, family: (e) => !!e.family,
+  nap: (e) => e.nap.none || e.nap.h !== null || e.nap.m !== null, family: (e) => !!e.family, yt: (e) => e.yt.has !== null, tw: (e) => e.tw.has !== null,
   song: (e) => Object.values(e.song).some(Boolean), favday: (e) => e.favday !== null, quote: (e) => Object.values(e.quote).some(Boolean),
   video: (e) => Object.values(e.video).some(Boolean), stream: (e) => Object.values(e.stream).some(Boolean),
 };
@@ -129,6 +144,17 @@ export function tally(list) {
   }
   return [...m.values()].sort((a, b) => b.count - a.count || a.text.localeCompare(b.text, 'de'));
 }
+/** Wie viel von wem: Summe und Tage je Kanal, meiste zuerst. Zeilen ohne Zahl zählen nur als Tag. */
+function watchStats(L, g, val) {
+  const asked = L.filter((e) => e[g].has !== null), yes = asked.filter((e) => e[g].has), by = new Map(), withVal = new Set();
+  let sum = 0;
+  for (const e of yes) for (const x of e[g].list) {
+    const name = x.who || 'Ohne Kanal', k = name.toLocaleLowerCase('de'), v = val(x), o = by.get(k) || { total: 0, dates: new Set() };
+    o.name = name; o.dates.add(e.date); if (v !== null) { o.total += v; sum += v; withVal.add(e.date); }
+    by.set(k, o);
+  }
+  return { n: asked.length, days: asked.length ? yes.length : null, sum: withVal.size ? sum : null, sumN: withVal.size, by: [...by.values()].map(({ name, total, dates }) => ({ name, total, days: dates.size })).sort((a, b) => b.total - a.total || b.days - a.days || a.name.localeCompare(b.name, 'de')) };
+}
 export function stats(list) {
   const L = [...list].sort((a, b) => (a.date < b.date ? -1 : 1));
   const has = (k) => L.filter(filled[k]);
@@ -151,7 +177,9 @@ export function stats(list) {
     nap: { n: none.length + slept.length, slept: slept.length, avg: avg(slept.map((e) => minutes(e.nap))), none: none.length + slept.length ? none.length : null },
     sleep: { n: has('sleep').length, durN: lain.length, dur: avg(lain.map((e) => minutes(e.sleep))), qN: rated.length, q: avg(rated.map((e) => e.sleep.q10)) },
     water: { n: water.length, avg: avg(water.map((e) => e.water)), sum: water.length ? water.reduce((a, e) => a + e.water, 0) : null },
+    tops: [['Interpreten', 'song', 'artist'], ['Podcasts', 'quote', 'podcast']].map(([name, g, f]) => ({ name, ...top(has(g).map((e) => e[g][f])) })).filter((t) => t.n),
     songs: has('song'), quotes: has('quote'), videos: has('video'), streams: has('stream'), fav: { n: has('favday').length, list: has('favday'), by: WEEK.map((name, i) => ({ name, count: has('favday').filter((e) => e.favday === i).length })) },
+    yt: watchStats(L, 'yt', (x) => x.n), tw: watchStats(L, 'tw', minutes),
     recipes: L.filter((e) => e.recipe), family: has('family'),
   };
 }

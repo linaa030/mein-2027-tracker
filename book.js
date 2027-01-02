@@ -51,7 +51,7 @@ export async function makeBook({ entries, photos, full, onStep }) {
     return L;
   };
   const para = async (t, col = INK, w = 600, z = 34, x = M) => { font(w, z); for (const l of wrap(t, W - x - M)) { await room(z * 1.45); font(w, z); text(l, x, y, col); y += z * 1.45; } };
-  const sub = async (t) => { await room(150); y += 28; font(600, 42, 'Fredoka'); text(t, M, y, HOT); y += 58; };
+  const sub = async (t) => { await room(270); y += 28; font(600, 42, 'Fredoka'); text(t, M, y, HOT); y += 58; };
   const base = (n) => `aus ${C.days(n)}`;
   const nums = async (a) => {
     const cw = (W - 2 * M) / Math.min(3, a.length);
@@ -94,6 +94,18 @@ export async function makeBook({ entries, photos, full, onStep }) {
   await sub('Kacki'); await nums([[s.poop.sum, 'gesamt', base(s.poop.n)]]);
   if (s.care.items.length) { await page('Me Time'); for (const i of s.care.items.slice(0, 60)) await para(i.count > 1 ? `${i.text}  ${i.count}×` : i.text); y += 10; await para(base(s.care.n), SOFT, 600, 26); }
   if (s.family.length) { await page('Family Time'); await moments(s.family, 'family', 'familyStar'); }
+  if (s.yt.n || s.tw.n) {
+    await page('YouTube und Twitch');
+    for (const [t, o, l, f, each] of [['YouTube', s.yt, 'Videos gesamt', String, (n) => (n === 1 ? '1 Video' : `${n} Videos`)], ['Twitch', s.tw, 'Zeit gesamt', C.dur, C.dur]]) {
+      if (!o.n) continue;
+      await sub(t); await nums([[o.days, 'Tage geschaut', base(o.n)], [o.sum === null ? null : f(o.sum), l, base(o.sumN)]]);
+      for (const x of o.by.slice(0, 25)) await para(`${x.name}: ${x.total ? each(x.total) + ', ' : ''}${x.days === 1 ? '1 Tag' : x.days + ' Tage'}`, INK, 600, 30);
+    }
+  }
+  if (s.tops.length) {
+    await page('Am meisten gehört');
+    for (const t of s.tops) { await sub(t.name); await para(t.list.slice(0, 5).map((x) => `${x.name} ${x.count}×`).join(', '), INK, 600, 30); await para(t.n === 1 ? 'aus 1 Woche' : `aus ${t.n} Wochen`, SOFT, 600, 26); y += 10; }
+  }
   if (s.songs.length || s.fav.n) {
     await page('Meine Wochen');
     if (s.songs.length) { await sub('Songs der Woche'); for (const e of s.songs) { await para(`${C.fmtShort(e.date)}  ${[e.song.title || 'Ohne Titel', e.song.artist, e.song.year].filter(Boolean).join(', ')}`, INK, 600, 30); y += 6; } }
@@ -104,7 +116,7 @@ export async function makeBook({ entries, photos, full, onStep }) {
     for (const { date, quote: q } of s.quotes) { await room(110); font(700, 28); text(C.fmtDay(date), M, y, HOT); y += 44; if (q.text) await para(`„${q.text}“`); await para([q.who, q.podcast, q.title, q.minute && `Minute ${q.minute}`].filter(Boolean).join(', '), SOFT, 600, 27); y += 30; }
   }
   if (s.videos.length || s.streams.length) {
-    await page('YouTube und Twitch');
+    await page('Videos und Streams der Woche');
     const item = async (date, lines) => { const [a, ...r] = lines.filter(Boolean); await room(110); font(700, 28); text(C.fmtDay(date), M, y, HOT); y += 44; await para(a); for (const l of r) await para(l, SOFT, 600, 27); y += 26; };
     if (s.videos.length) { await sub('YouTube-Videos'); for (const { date, video: v } of s.videos) await item(date, [v.title || 'Ohne Titel', v.channel, v.link]); }
     if (s.streams.length) { await sub('Twitch-Momente'); for (const { date, stream: t } of s.streams) await item(date, [[t.who, t.topic].filter(Boolean).join(', '), t.moment]); }

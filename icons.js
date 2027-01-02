@@ -1,5 +1,7 @@
 // Icons: Lucide (ISC-Lizenz)
 export const ICONS = {
+  tw: `<path d="M15.033 9.44a.647.647 0 0 1 0 1.12l-4.065 2.352a.645.645 0 0 1-.968-.56V7.648a.645.645 0 0 1 .967-.56z" /> <path d="M7 21h10" /> <rect width="20" height="14" x="2" y="3" rx="2" />`,
+  yt: `<path d="M9 9.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997A1 1 0 0 1 9 14.996z" /> <circle cx="12" cy="12" r="10" />`,
   stream: `<path d="m17 2-5 5-5-5" /> <rect width="20" height="15" x="2" y="7" rx="2" />`,
   video: `<path d="M15.033 9.44a.647.647 0 0 1 0 1.12l-4.065 2.352a.645.645 0 0 1-.968-.56V7.648a.645.645 0 0 1 .967-.56z" /> <path d="M12 17v4" /> <path d="M8 21h8" /> <rect x="2" y="3" width="20" height="14" rx="2" />`,
   quote: `<path d="M12 17v4" /> <path d="M18 11a6 6 0 0 0-3-5.197" /> <path d="M2 11a10 10 0 0 1 5-8.662" /> <path d="M22 11a10 10 0 0 0-5-8.662" /> <path d="M6 11a6 6 0 0 1 3-5.197" /> <path d="M9 21h6" /> <rect x="10" y="9" width="4" height="8" rx="2" />`,

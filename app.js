@@ -13,6 +13,7 @@ const TRACKERS = [
   { id: 'water', name: 'Trinken' }, { id: 'meal', name: 'Essen' },
   { id: 'nap', name: 'Oskar Nap' }, { id: 'selfcare', name: 'Me Time' },
   { id: 'family', name: 'Family Time' }, { id: 'weather', name: 'Wetter' },
+  { id: 'yt', name: 'YouTube' }, { id: 'tw', name: 'Twitch' },
 ];
 
 /** Kommen nur sonntags dazu. */
@@ -128,7 +129,19 @@ Object.assign(SEC, {
   favday: (d) => `<div class="week" role="radiogroup" aria-label="Lieblingstag">${C.WEEK.map((w, i) => `<button role="radio" aria-checked="${d.favday === i}" data-fav="${i}" aria-label="${w}">${w.slice(0, 2)}</button>`).join('')}</div>`,
   quote: ({ quote: q }) => `<label class="f" for="t-quote.text">Zitat</label>${area('quote.text', q.text, 'Zitat')}${field('quote.who', q.who, 'Wer hat’s gesagt?')}${field('quote.podcast', q.podcast, 'Podcast')}${field('quote.title', q.title, 'Titel der Folge')}${field('quote.minute', q.minute, 'Minute')}`,
   video: ({ video: v }) => field('video.title', v.title, 'Titel') + field('video.channel', v.channel, 'Kanal') + field('video.link', v.link, 'Link', 'inputmode="url" autocapitalize="off"'),
-  stream: ({ stream: s }) => `${field('stream.who', s.who, 'Streamer')}${field('stream.topic', s.topic, 'Spiel oder Thema')}<label class="f" for="t-stream.moment">Bester Moment</label>${area('stream.moment', s.moment, 'Bester Moment')}`,
+  stream: ({ stream: s }) => `${field('stream.who', s.who, 'Kanal')}${field('stream.topic', s.topic, 'Spiel oder Thema')}<label class="f" for="t-stream.moment">Bester Moment</label>${area('stream.moment', s.moment, 'Bester Moment')}`,
+});
+/** Schon benutzte Kanalnamen als Vorschläge, damit immer gleich geschrieben wird. */
+const known = (g) => { const m = new Map(); for (const e of entries.values()) for (const x of e[g].list) if (x.who) m.set(x.who.toLocaleLowerCase('de'), x.who); return `<datalist id="dl-${g}">${[...m.values()].sort((a, b) => a.localeCompare(b, 'de')).map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist>`; };
+const watch = (g, name, amount) => (d) => {
+  const o = d[g]; if (o.has && !o.list.length) o.list.push(blank(g));
+  return `<label class="f">Hast du ${name} geschaut?</label><div class="opts two" role="radiogroup" aria-label="${name} geschaut">${opt(`data-seen="${g}:0"`, o.has === false, 'Nein')}${opt(`data-seen="${g}:1"`, o.has === true, 'Ja')}</div>`
+    + (o.has ? o.list.map((x, i) => `<div class="ent" role="group" aria-label="Kanal ${i + 1}"><div class="dh"><label for="t-${g}.list.${i}.who">Kanal</label>${o.list.length > 1 ? `<button class="clr" data-drop="${g}:${i}" aria-label="Kanal ${i + 1} entfernen">${icon('x')}</button>` : ''}</div><input class="txt" id="t-${g}.list.${i}.who" data-text="${g}.list.${i}.who" list="dl-${g}" autocomplete="off" value="${esc(x.who)}">${amount(`${g}.list.${i}`, x)}</div>`).join('') + known(g) + `<button class="link" data-more="${g}">${icon('plus')}Weiteren Kanal hinzufügen</button>` : '');
+};
+const blank = (g) => (g === 'yt' ? { who: '', n: null } : { who: '', h: null, m: null });
+Object.assign(SEC, {
+  yt: watch('yt', 'YouTube', (p, x) => `<label class="f">Wie viele Videos?</label>${stepper(p + '.n', x.n, 'Videos', '', false, 99)}`),
+  tw: watch('tw', 'Twitch', (p, x) => duration(p, x, 24)),
 });
 const starField = { family: 'familyStar' };
 const secInner = (t) => `<h2><b>${trackersOn(draft.date).indexOf(t) + 1}.</b> ${esc(t.name)}${starField[t.id] ? starBtn(t.id, draft[starField[t.id]]) : ''}</h2>${SEC[t.id](draft)}`;
@@ -187,7 +200,7 @@ const dlink = (k) => `<button class="d" data-go="tag-${k}" aria-label="${C.fmtDa
 const linked = (t) => esc(t).replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
 const recipe = (e) => `<li>${dlink(e.date)}<details class="t"><summary>${esc(e.meal || 'Rezept')}</summary><div class="rz">${linked(e.recipe)}</div></details></li>`;
 const moment = (f) => (e) => `<li>${dlink(e.date)}<span class="t">${esc(e[f])}</span>${starBtn(`${f}:${e.date}`, e[starField[f]])}</li>`;
-const hbars = (a, tot) => `<div class="hb">${a.map((x) => `<div><span>${x.h || ''}${esc(x.name)}</span><span>${x.count}</span><i style="--w:${(x.count / tot) * 100}%;--c:${x.color || 'var(--btn)'}"></i></div>`).join('')}</div>`;
+const hbars = (a, tot) => `<div class="hb">${a.map((x) => `<div><span>${x.h || ''}${esc(x.name)}</span><span>${x.txt ?? x.count}</span>${x.count ? `<i style="--w:${(x.count / tot) * 100}%;--c:${x.color || 'var(--btn)'}"></i>` : ''}</div>`).join('')}</div>`;
 const legend = (top) => { const c = Object.fromEntries(top.map((m) => [m.id, m.count])); return `<div class="leg">${C.MOODS.map((m) => `<div>${heart(m.color)}${m.name}<b>${c[m.id] || '–'}</b></div>`).join('')}</div>`; };
 /** Säulen; antippen zeigt den genauen Wert darunter. parts: [{v,color}] */
 function columns(title, items, thin) {
@@ -225,18 +238,26 @@ const cell = (k, text) => { const m = C.moodById[entries.get(k)?.mood]; return `
 /** Tagessäulen mit einem Wert je Tag; Lücken bleiben leer. */
 const daily = (title, ks, ax, val, fmt, color) => columns(title, ks.map((k, i) => { const e = entries.get(k), v = e ? val(e) : null; return { ax: ax(i), tip: `${C.fmtDay(k)}: ${v === null ? 'nicht erfasst' : fmt(v)}`, parts: v ? [{ v, color }] : [] }; }), true);
 
+/** Wie viel wurde von wem geschaut? */
+const videosTxt = (n) => (n === 1 ? '1 Video' : `${n} Videos`);
+const watchCard = (title, o, label, fmt, each = fmt) => {
+  const bars = (l) => hbars(l.map((x) => ({ name: x.name, count: x.total, txt: `${x.total ? each(x.total) + ', ' : ''}${x.days === 1 ? '1 Tag' : x.days + ' Tage'}` })), o.by[0].total || 1);
+  return card(title, `<div class="nums">${num('Tage geschaut', o.days, on(o.n))}${num(label, o.sum === null ? null : fmt(o.sum), on(o.sumN))}</div>` + (o.by.length ? `<div class="ch"><h3>Nach Kanal</h3>${bars(o.by.slice(0, 8))}${o.by.length > 8 ? `<details><summary>Weitere Kanäle (${o.by.length - 8})</summary>${bars(o.by.slice(8))}</details>` : ''}</div>` : ''));
+};
+const watchCards = (s) => watchCard('YouTube', s.yt, 'Videos gesamt', String, videosTxt) + watchCard('Twitch', s.tw, 'Zeit gesamt', C.dur);
 const weeks = (n) => (n === 1 ? 'aus 1 Woche' : `aus ${n} Wochen`);
 const join = (...a) => a.filter(Boolean).map(esc).join(', ');
 const songLi = ({ date, song: s }) => `<li>${dlink(date)}<span class="t">${esc(s.title || 'Ohne Titel')}${s.artist || s.year ? `<em>${join(s.artist, s.year)}</em>` : ''}</span></li>`;
 const quoteLi = ({ date, quote: q }) => `<li>${dlink(date)}<span class="t">${q.text ? `„${esc(q.text)}“` : ''}<em>${join(q.who, q.podcast, q.title, q.minute && `Minute ${q.minute}`)}</em></span></li>`;
 const videoLi = ({ date, video: v }) => `<li>${dlink(date)}<span class="t">${esc(v.title || 'Ohne Titel')}${v.channel ? `<em>${esc(v.channel)}</em>` : ''}${v.link ? `<em class="rz">${linked(v.link)}</em>` : ''}</span></li>`;
 const streamLi = ({ date, stream: s }) => `<li>${dlink(date)}<span class="t">${esc(s.who || s.topic || 'Twitch')}${s.who && s.topic ? `<em>${esc(s.topic)}</em>` : ''}${s.moment ? (s.who && s.topic ? '' : '\n') + linked(s.moment) : ''}</span></li>`;
-/** Wochenrückblick für Monat und Jahr; ohne Einträge erscheint nichts. */
-const weekly = (s, yr) => (s.songs.length ? card(yr ? 'Songs des Jahres' : 'Songs der Woche', more(s.songs.map(songLi), 12, 'Weitere Songs')) : '')
-  + (s.fav.n ? card('Lieblingstage', (yr ? hbars(s.fav.by, Math.max(...s.fav.by.map((b) => b.count))) : `<ul class="l">${s.fav.list.map((e) => `<li>${dlink(e.date)}<span class="t">${C.WEEK[e.favday]}</span></li>`).join('')}</ul>`) + `<p class="msg">${weeks(s.fav.n)}</p>`) : '')
-  + (s.quotes.length ? card('Podcast-Zitate', more(s.quotes.map(quoteLi), 8, 'Weitere Zitate')) : '')
-  + (s.videos.length ? card('YouTube-Videos', more(s.videos.map(videoLi), 8, 'Weitere Videos')) : '')
-  + (s.streams.length ? card('Twitch-Momente', more(s.streams.map(streamLi), 8, 'Weitere Momente')) : '');
+/** Wochenrückblick; im Monat immer sichtbar, im Jahr nur mit Einträgen. */
+const weekly = (s, yr, empty = (t) => (yr ? '' : card(t, none()))) => (s.tops.length ? card('Am meisten gehört', s.tops.map((t) => `<div class="ch"><h3>${t.name}</h3>${hbars(t.list.slice(0, yr ? 5 : 3), t.list[0].count)}<p class="msg">${weeks(t.n)}</p></div>`).join('')) : '')
+  + (s.songs.length ? card(yr ? 'Songs des Jahres' : 'Songs der Woche', more(s.songs.map(songLi), 12, 'Weitere Songs')) : empty('Songs der Woche'))
+  + (s.fav.n ? card('Lieblingstage', (yr ? hbars(s.fav.by, Math.max(...s.fav.by.map((b) => b.count))) : `<ul class="l">${s.fav.list.map((e) => `<li>${dlink(e.date)}<span class="t">${C.WEEK[e.favday]}</span></li>`).join('')}</ul>`) + `<p class="msg">${weeks(s.fav.n)}</p>`) : empty('Lieblingstage'))
+  + (s.quotes.length ? card('Podcast-Zitate', more(s.quotes.map(quoteLi), 8, 'Weitere Zitate')) : empty('Podcast-Zitate'))
+  + (s.videos.length ? card('YouTube-Videos der Woche', more(s.videos.map(videoLi), 8, 'Weitere Videos')) : empty('YouTube-Videos der Woche'))
+  + (s.streams.length ? card('Twitch-Momente der Woche', more(s.streams.map(streamLi), 8, 'Weitere Momente')) : empty('Twitch-Momente der Woche'));
 
 function month(m) {
   const list = monthEntries(m), s = C.stats(list), ks = C.DAYS.filter((k) => C.monthOf(k) === m), cmp = compare && m > 1;
@@ -252,7 +273,7 @@ function month(m) {
   ${card('Essen', N.meal + (s.meal.n ? `<div style="height:14px"></div>` + more(s.meal.list.map((e) => `<li>${dlink(e.date)}<span class="t">${esc(e.meal || e.mealHow || 'Rezept')}${e.meal && e.mealHow ? `<em>${e.mealHow}</em>` : ''}</span></li>`), 7, 'Weitere Mahlzeiten') : ''))}
   ${s.recipes.length ? card('Rezepte', `<ul class="l">${s.recipes.map(recipe).join('')}</ul>`) : ''}
   ${card('Oskar Nap', N.nap + (s.nap.n ? columns('Dauer je Tag', ks.map((k, i) => { const e = entries.get(k), v = e && !e.nap.none ? C.minutes(e.nap) : null; return { ax: ax(i), tip: `${C.fmtDay(k)}: ${v ? C.dur(v) : e?.nap.none ? 'kein Mittagsschlaf' : 'nicht erfasst'}`, parts: v ? [{ v, color: '#A56BC6' }] : [] }; }), true) : ''))}
-  ${card('Me Time', careList(s))}${card('Family Time', highlights(s.family, 'family'))}${weekly(s)}
+  ${card('Me Time', careList(s))}${card('Family Time', highlights(s.family, 'family'))}${watchCards(s)}${weekly(s)}
   ${card('Wetter', N.weather + line('Temperatur im Verlauf', temps, ks.length, ['1.', ks.length + '.']))}
   ${card('Fotocollage', pics.length ? mosaic(pics) : none('Noch keine Fotos.'))}`;
 }
@@ -267,7 +288,7 @@ function year() {
   ${card('Kopfschmerzen', N.head + (s.head.n ? columns('Kopfschmerztage je Monat', ms.map((o, i) => ({ ax: ini[i], lab: o.s.head.days ?? '', tip: `${o.n}: ${o.s.head.days === null ? 'nicht erfasst' : `${o.s.head.days} ${on(o.s.head.n)}`}`, parts: o.s.head.days ? [{ v: o.s.head.days, color: '#E5701A' }] : [] }))) : ''))}
   ${card('Kacki', N.poop)}
   ${card('Trinken', N.water + (s.water.sum ? columns('Ø Liter am Tag je Monat', ms.map((o, i) => ({ ax: ini[i], lab: o.s.water.avg === null ? '' : C.de(o.s.water.avg / 1000), tip: `${o.n}: ${o.s.water.avg === null ? 'nicht erfasst' : `${C.liter(o.s.water.avg)} (${on(o.s.water.n)})`}`, parts: o.s.water.avg ? [{ v: o.s.water.avg, color: '#2A9BD0' }] : [] }))) : ''))}
-  ${card('Me Time', careList(s))}${card('Family Time', highlights(s.family, 'family'))}${weekly(s, true)}
+  ${card('Me Time', careList(s))}${card('Family Time', highlights(s.family, 'family'))}${watchCards(s)}${weekly(s, true)}
   ${card('Fotocollage', pics.length ? mosaic(pics) + `<a class="link" href="#collage">Alle Fotos ansehen${icon('right')}</a>` : none('Noch keine Fotos.'))}
   ${card('Essen', N.meal + (s.meal.top.length ? `<div class="ch"><h3>Am häufigsten gegessen</h3><ul class="l">${s.meal.top.slice(0, 8).map((t) => `<li><span class="t">${esc(t.text)}</span><b>${t.count}×</b></li>`).join('')}</ul></div>` : ''))}
   ${s.recipes.length ? card('Meine Rezepte', more(s.recipes.map(recipe), 15, 'Weitere Rezepte')) : ''}
@@ -316,12 +337,13 @@ const go = (h) => { location.hash = h; };
 const at = (p) => p.split('.').reduce((o, k) => o[k], draft);
 const put = (p, v) => { const a = p.split('.'), l = a.pop(); a.reduce((o, k) => o[k], draft)[l] = v; dirty = true; };
 const STEP = { water: 250 };
-const MAX = { poop: 10, water: 9999, 'sleep.h': 24, 'sleep.m': 59, 'head.h': 24, 'head.m': 59, 'nap.h': 5, 'nap.m': 59 };
-function showNum(id) { const v = at(id), n = $(`[id="n-${id}"]`); if (!n) return; if (n.tagName === 'INPUT') n.value = v ?? ''; else n.textContent = v ?? '–'; const c = $(`[data-clear="${id}"]`); if (c) c.hidden = v === null; else { const g = id.split('.')[0], o = draft[g]; $(`[data-cleardur="${g}"]`).hidden = o.h === null && o.m === null; } }
+const MAX = { poop: 10, water: 9999, 'sleep.h': 24, 'sleep.m': 59, 'head.h': 24, 'head.m': 59, 'nap.h': 5, 'nap.m': 59, 'yt.list.n': 99, 'tw.list.h': 24, 'tw.list.m': 59 };
+const maxOf = (id) => MAX[id.replace(/\.\d+/, '')];
+function showNum(id) { const v = at(id), n = $(`[id="n-${id}"]`); if (!n) return; if (n.tagName === 'INPUT') n.value = v ?? ''; else n.textContent = v ?? '–'; const c = $(`[data-clear="${id}"]`); if (c) c.hidden = v === null; else { const g = id.slice(0, id.lastIndexOf('.')), o = at(g); $(`[data-cleardur="${g}"]`).hidden = o.h === null && o.m === null; } }
 function step(id, d) { const v = at(id), by = STEP[id] || 1; d *= by;
   // Minuten laufen über: 59 + 1 ergibt die nächste Stunde, 0 − 1 die vorige.
-  if (id.endsWith('.m') && v !== null && (v + d > 59 || v + d < 0)) { const hk = id.slice(0, -1) + 'h', h = (at(hk) ?? 0) + d; if (h < 0 || h > MAX[hk]) return; put(hk, h); put(id, d > 0 ? 0 : 59); showNum(hk); return showNum(id); }
-  put(id, v === null ? (d < 0 ? 0 : by) : Math.min(MAX[id], Math.max(0, v + d))); showNum(id); }
+  if (id.endsWith('.m') && v !== null && (v + d > 59 || v + d < 0)) { const hk = id.slice(0, -1) + 'h', h = (at(hk) ?? 0) + d; if (h < 0 || h > maxOf(hk)) return; put(hk, h); put(id, d > 0 ? 0 : 59); showNum(hk); return showNum(id); }
+  put(id, v === null ? (d < 0 ? 0 : by) : Math.min(maxOf(id), Math.max(0, v + d))); showNum(id); }
 let holdT, held = false;
 document.addEventListener('pointerdown', (ev) => {
   const b = ev.target.closest('[data-step]'); held = false; if (!b) return;
@@ -371,6 +393,9 @@ document.addEventListener('click', async (ev) => {
     if (d.has) { const v = d.has === '1'; put('head.has', draft.head.has === v ? null : v); return redraw('head'); }
     if (d.q) { put('sleep.q10', draft.sleep.q10 === +d.q ? null : +d.q); return redraw('sleep'); }
     if (d.fav) { put('favday', draft.favday === +d.fav ? null : +d.fav); return redraw('favday'); }
+    if (d.seen) { const [g, v] = d.seen.split(':'), on = v === '1'; put(g + '.has', draft[g].has === on ? null : on); return redraw(g); }
+    if (d.more) { draft[d.more].list.push(blank(d.more)); redraw(d.more); return $(`[id="t-${d.more}.list.${draft[d.more].list.length - 1}.who"]`).focus(); }
+    if (d.drop) { const [g, i] = d.drop.split(':'); draft[g].list.splice(+i, 1); dirty = true; return redraw(g); }
     if (d.level) { put('head.level', draft.head.level === +d.level ? null : +d.level); return redraw('head'); }
     if (d.pain) { const t = draft.head.types; put('head.types', t.includes(d.pain) ? t.filter((x) => x !== d.pain) : [...t, d.pain]); return redraw('head'); }
     if (d.how) { put('mealHow', draft.mealHow === d.how ? null : d.how); return redraw('meal'); }
