@@ -316,13 +316,13 @@ const RECAP = ['mood', 'rating', 'stress', 'selfcare', 'family'];
 /** „Gesundheit“: Name in der Übersicht und der Wert dazu, immer in dieser Reihenfolge. */
 const HEALTH = [['sick', 'Krank', 'sick'], ['head', 'Kopfschmerzen', 'head'], ['cycle', 'Periode', 'period']];
 const HIDS = HEALTH.map((h) => h[0]);
-const GROUPS = [['recap', 'Mein Tag', RECAP], ['health', 'Gesundheit', HIDS], ['media', 'Medien', MEDIA]];
+const GROUPS = [['recap', 'Mein Tag', RECAP], ['health', 'Gesundheit', [...HIDS, 'poop']], ['food', 'Essen und Trinken', ['meal', 'water']], ['rest', 'Schlaf', ['sleep', 'nap']], ['media', 'Medien', MEDIA]];
 const recapBox = (l, name) => `<div class="card"><div class="mh mt"><h2>${name}</h2></div>${l.map((t) => `<section class="trow" id="s-${t.id}">${secInner(t, 'h3')}</section>`).join('')}</div>`;
 /** Der Stresslevel steht immer direkt unter der Tagesbewertung, der Rest in der eigenen Reihenfolge. */
 const stressUp = (l) => { const a = l.findIndex((t) => t.id === 'stress'); if (a < 0 || !l.some((t) => t.id === 'rating')) return; const [x] = l.splice(a, 1); l.splice(l.findIndex((t) => t.id === 'rating') + 1, 0, x); };
 /** Die Tracker eines Tages, zusammengehörende als ein Eintrag mit Liste. */
 function pages(date) {
-  return GROUPS.reduce((all, [id, name, ids]) => { const l = all.filter((t) => ids.includes(t.id)); if (id === 'recap') stressUp(l); if (id === 'health') l.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)); return l.length < 2 ? all : all.flatMap((t) => (t === all.find((x) => l.includes(x)) ? [{ id, name, list: l }] : l.includes(t) ? [] : [t])); }, trackersOn(date));
+  return GROUPS.reduce((all, [id, name, ids]) => { const l = all.filter((t) => ids.includes(t.id)); if (id === 'recap') stressUp(l); if (!['recap', 'media'].includes(id)) l.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)); return l.length < 2 ? all : all.flatMap((t) => (t === all.find((x) => l.includes(x)) ? [{ id, name, list: l }] : l.includes(t) ? [] : [t])); }, trackersOn(date));
 }
 const box = (t) => (t.list ? (t.id === 'media' ? mediaBox : recapBox)(t.list, t.name) : `<div class="card">${section(t)}</div>`);
 const section = (t) => `<section id="s-${t.id}">${secInner(t)}</section>`;
