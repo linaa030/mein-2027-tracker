@@ -38,7 +38,9 @@ function ask(title, text, yes, no = 'Abbrechen') {
 }
 const thumb = (p) => { if (!urls.has(p.id)) urls.set(p.id, URL.createObjectURL(new Blob([p.thumb], { type: 'image/jpeg' }))); return urls.get(p.id); };
 const photoList = (f = () => true) => [...photos.values()].filter(f).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.added - b.added));
-const monthEntries = (m) => [...entries.values()].filter((e) => C.monthOf(e.date) === m);
+/** Für Statistiken zählt nur, was nicht in der Zukunft liegt. */
+const past = () => [...entries.values()].filter((e) => e.date <= C.today());
+const monthEntries = (m) => past().filter((e) => C.monthOf(e.date) === m);
 const saveSettings = () => S.putSettings(settings).catch(() => toast('Einstellung konnte nicht gespeichert werden'));
 async function share(blob, name) {
   const file = new File([blob], name, { type: blob.type });
@@ -140,7 +142,7 @@ const SAVE = '<div class="save"><button class="go" data-act="save">Tagesdaten sp
 
 const nav = (href, dir, label) => (href ? `<a href="#${href}" aria-label="${label}">${icon(dir)}</a>` : `<span class="no">${icon(dir)}</span>`);
 function dayBar(title, date, prefix, by = 1) {
-  const t = C.today(), pv = C.shift(date, -by), nx = C.shift(date, by);
+  const t = C.latest(), pv = C.shift(date, -by), nx = C.shift(date, by);
   return `<header class="bar">${nav(pv && prefix + pv, 'left', by > 1 ? 'Vorherige Woche' : 'Vorheriger Tag')}<div><h1>${esc(title)}</h1><label>${C.WEEKDAYS[C.weekday(date)]}, ${C.fmtDay(date)}<input type="date" id="jump" data-prefix="${prefix}" min="${C.DAYS[0]}" max="${t}" value="${date}" aria-label="Tag wählen"></label></div>${nav(nx && nx <= t && prefix + nx, 'right', by > 1 ? 'Nächste Woche' : 'Nächster Tag')}</header>`;
 }
 
@@ -150,7 +152,7 @@ function yearHeart() {
   return `<svg class="year" viewBox="0 0 ${W} ${H}" role="img" aria-label="Herz aus 365 Tagen in deinen Stimmungsfarben">${C.DAYS.map((k, i) => { const c = C.HEART[i], m = C.moodById[entries.get(k)?.mood]; return `<rect x="${c.x + 0.08}" y="${c.y + 0.08}" width=".84" height=".84" rx=".24"${m ? ` style="fill:${m.color}"` : ''}${k === t ? ' class="now"' : ''}/>`; }).join('')}</svg>`;
 }
 function home() {
-  const t = C.today(), e = entries.get(t), n = [...entries.values()].filter(C.byHand).length, mNow = C.monthOf(t);
+  const t = C.today(), e = entries.get(t), n = past().filter(C.byHand).length, mNow = C.monthOf(t);
   const old = n > 6 && (!settings.backup || Date.now() - settings.backup > 30 * 864e5);
   const tile = (x) => `<a href="#tracker-${x.id}-${t}"><span class="dot">${icon(x.id)}</span><span>${esc(x.name).replace('Kopfschmerzen', 'Kopf&shy;schmerzen')}</span>${e && C.filled[x.id](e) ? `<span class="ok" role="img" aria-label="heute erfasst">${icon('check')}</span>` : ''}</a>`;
   return `<section class="hero full"><a class="gear" href="#mehr" aria-label="Einstellungen">${icon('gear')}</a><h1>Mein 2027</h1>${yearHeart()}<p>${n ? `${n} von 365 Tagen festgehalten` : 'Jeder Tag färbt ein Feld'}</p><a class="go" href="#tag-${t}">Check-in für heute, ${C.fmtDay(t)}</a></section>
@@ -167,7 +169,7 @@ function checkin(date) {
 function tracker(id, date) {
   openDay(date);
   const L = trackersOn(date), i = L.findIndex((t) => t.id === id), t = L[i], N = L.length, p = L[(i + N - 1) % N], n = L[(i + 1) % N];
-  return dayBar(C.fmtDay(date) === C.fmtDay(C.today()) ? 'Heute' : 'Rückschau', date, `tracker-${id}-`, isWeekly(id) ? 7 : 1) + `<div class="card">${section(t)}</div>${SAVE}
+  return dayBar(C.fmtDay(date) === C.fmtDay(C.today()) ? 'Heute' : date > C.today() ? 'Morgen' : 'Rückschau', date, `tracker-${id}-`, isWeekly(id) ? 7 : 1) + `<div class="card">${section(t)}</div>${SAVE}
   <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><a class="link" href="#tracker-${p.id}-${date}">${icon('left')}${esc(p.name)}</a><a class="link" style="text-align:right" href="#tracker-${n.id}-${date}">${esc(n.name)}${icon('right')}</a></div>`;
 }
 
@@ -215,7 +217,7 @@ function numbers(s, p, pn) {
 const careList = (s) => (s.care.items.length ? more(s.care.items.map((i) => `<li><span class="t">${esc(i.text)}</span>${i.count > 1 ? `<b>${i.count}×</b>` : ''}</li>`), 10, 'Weitere') + `<p class="msg">${on(s.care.n)}</p>` : none());
 const highlights = (list, f) => { const st = list.filter((e) => e[starField[f]]), rest = list.filter((e) => !e[starField[f]]); return !list.length ? none() : (st.length ? `<ul class="l">${st.map(moment(f)).join('')}</ul>` : none('Markiere deine Lieblingsmomente mit einem Stern.')) + (rest.length ? `<details ${st.length ? '' : 'open'}><summary>Alle anderen Einträge (${rest.length})</summary><ul class="l">${rest.map(moment(f)).join('')}</ul></details>` : '') + `<p class="msg">${on(list.length)}</p>`; };
 const mosaic = (list) => `<div class="mosaic">${list.map((p, i) => picBtn(p, list.length > 2 && i % 9 === 0 ? 'big' : '')).join('')}</div>`;
-const cell = (k, text) => { const m = C.moodById[entries.get(k)?.mood]; return `<button data-go="tag-${k}" ${k > C.today() ? 'disabled' : ''} class="${k === C.today() ? 'now' : ''}" style="${m ? `background:${m.color};color:#36203f` : ''}" aria-label="${C.fmtDay(k)}: ${m ? m.name : 'keine Stimmung'}">${text}</button>`; };
+const cell = (k, text) => { const m = C.moodById[entries.get(k)?.mood]; return `<button data-go="tag-${k}" ${k > C.latest() ? 'disabled' : ''} class="${k === C.today() ? 'now' : ''}" style="${m ? `background:${m.color};color:#36203f` : ''}" aria-label="${C.fmtDay(k)}: ${m ? m.name : 'keine Stimmung'}">${text}</button>`; };
 
 /** Tagessäulen mit einem Wert je Tag; Lücken bleiben leer. */
 const daily = (title, ks, ax, val, fmt, color) => columns(title, ks.map((k, i) => { const e = entries.get(k), v = e ? val(e) : null; return { ax: ax(i), tip: `${C.fmtDay(k)}: ${v === null ? 'nicht erfasst' : fmt(v)}`, parts: v ? [{ v, color }] : [] }; }), true);
@@ -250,7 +252,7 @@ function month(m) {
 /** Markierte Fotos; ohne Markierung eine gleichmäßige Auswahl über das Jahr. */
 export function pickPhotos(max = 24) { const all = photoList(isFamily), st = all.filter((p) => p.star); if (st.length) return st; return all.length <= max ? all : Array.from({ length: max }, (_, i) => all[Math.floor((i * all.length) / max)]); }
 function year() {
-  const s = C.stats(entries.values()), N = numbers(s), ms = C.MONTHS.map((n, i) => ({ n, s: C.stats(monthEntries(i + 1)) })), ini = C.MONTHS.map((n) => n[0]), pics = pickPhotos();
+  const s = C.stats(past()), N = numbers(s), ms = C.MONTHS.map((n, i) => ({ n, s: C.stats(monthEntries(i + 1)) })), ini = C.MONTHS.map((n) => n[0]), pics = pickPhotos();
   return `<header class="hero" style="padding-bottom:26px"><h1>Mein 2027</h1>${yearHeart()}<p>${s.n ? `${s.n} von 365 Tagen festgehalten` : 'Dein Erinnerungsbuch füllt sich mit jedem Tag'}</p><button class="go" data-act="pdf">Als PDF sichern</button></header>
   <div class="card"><section><h2>365 Tage Stimmung</h2><div class="y365"><span></span>${ini.map((i) => `<span>${i}</span>`).join('')}${Array.from({ length: 31 }, (_, d) => `<span>${d + 1}</span>` + Array.from({ length: 12 }, (_, m) => (d < C.daysIn(m + 1) ? cell(C.key(m + 1, d + 1), '') : '<span></span>')).join('')).join('')}</div>${legend(s.mood.top)}<p class="msg">${on(s.mood.n)}</p></section></div>
   ${card('Häufigste Stimmungen', s.mood.n ? hbars(s.mood.top, s.mood.top[0].count) + columns('Stimmung im Jahresverlauf', ms.map((o, i) => ({ ax: ini[i], lab: '', tip: `${o.n}: ${o.s.mood.top.map((m) => `${m.name} ${m.count}`).join(', ') || 'nicht erfasst'}`, parts: C.MOODS.map((m) => ({ v: o.s.mood.top.find((x) => x.id === m.id)?.count || 0, color: m.color })).filter((p) => p.v) }))) + `<p class="msg">${on(s.mood.n)}</p>` : none())}
@@ -284,7 +286,7 @@ const PAGES = [['start', 'home', 'Start'], ['tag', 'edit', 'Check-in'], ['monat'
 let last = '';
 function route() {
   const h = location.hash.slice(1), t = C.today(); let m, html, cur = 'start';
-  const okDay = (d) => C.isDay(d) && d <= t;
+  const okDay = (d) => C.isDay(d) && d <= C.latest();
   if ((m = h.match(/^tag-(\d{4}-\d\d-\d\d)$/)) && okDay(m[1])) { html = checkin(m[1]); cur = 'tag'; }
   else if ((m = h.match(/^tracker-([a-z]+)-(\d{4}-\d\d-\d\d)$/)) && okDay(m[2]) && trackersOn(m[2]).some((x) => x.id === m[1])) { html = tracker(m[1], m[2]); cur = 'tag'; }
   else {
@@ -334,7 +336,7 @@ function setTemp(text) {
 }
 document.addEventListener('change', (ev) => {
   const e = ev.target;
-  if (e.id === 'jump' && C.isDay(e.value) && e.value <= C.today()) { const px = e.dataset.prefix, d = isWeekly(px.split('-')[1]) ? C.sundayFor(e.value, C.today()) : e.value; if (d) go(px + d); }
+  if (e.id === 'jump' && C.isDay(e.value) && e.value <= C.latest()) { const px = e.dataset.prefix, d = isWeekly(px.split('-')[1]) ? C.sundayFor(e.value, C.latest()) : e.value; if (d) go(px + d); }
   if (e.id === 'remind') { settings.remind = e.value; saveSettings(); }
   if (e.id === 'pick') { addPhotos([...e.files]); e.value = ''; }
   if (e.id === 'restore') { const f = e.files[0]; e.value = ''; if (f) restore(f); }
@@ -495,7 +497,7 @@ async function pdf() {
   try {
     busy('Dein Erinnerungsbuch wird gestaltet.');
     const { makeBook } = await import('./book.js');
-    const b = await makeBook({ entries, photos: pickPhotos(), full: S.fullPhoto, onStep: (n) => { $('#bt').textContent = `Seite ${n}`; } });
+    const b = await makeBook({ entries: new Map(past().map((e) => [e.date, e])), photos: pickPhotos(), full: S.fullPhoto, onStep: (n) => { $('#bt').textContent = `Seite ${n}`; } });
     await handOver(b, 'Mein-2027.pdf', `Dein Erinnerungsbuch ist ${C.de(b.size / 1e6)} MB groß.`);
   } catch (e) { $('#dlg').close(); ask('PDF nicht möglich', e.message, 'OK', null); }
 }

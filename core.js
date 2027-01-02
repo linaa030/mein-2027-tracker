@@ -12,6 +12,8 @@ export const localKey = (d = new Date()) => `${d.getFullYear()}-${p2(d.getMonth(
 /** Heutiger Tag, auf 2027 begrenzt. */
 export const today = () => { const t = localKey(); return t < DAYS[0] ? DAYS[0] : t > DAYS[364] ? DAYS[364] : t; };
 export const shift = (k, n) => DAYS[DAYS.indexOf(k) + n];
+/** Spätester Tag, der sich öffnen lässt: morgen. */
+export const latest = () => shift(today(), 1) || today();
 export const weekday = (k) => new Date(k + 'T00:00:00Z').getUTCDay();
 export const WEEK = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
 export const isSunday = (k) => weekday(k) === 0;
